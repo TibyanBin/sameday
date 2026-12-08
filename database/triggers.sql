@@ -1,4 +1,4 @@
--- SameDay - triggers.sql (run after schema.sql)
+-- SameDay - triggers.sql 
 USE SameDay;
 
 -- Use $$ to end statements so the ; inside each trigger body doesn't end it early
