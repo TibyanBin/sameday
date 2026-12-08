@@ -34,6 +34,65 @@ BEGIN
     ORDER BY FIELD(sr.Priority, 'High', 'Medium', 'Low'), sr.CreatedAt;
 END $$
 
+-- Claim an open request. The request row is locked so two technicians
+-- can't claim it at the same time; the first one wins.
+DROP PROCEDURE IF EXISTS sp_ClaimJob $$
+CREATE PROCEDURE sp_ClaimJob(IN p_TechnicianID INT, IN p_RequestID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(20);
+
+    DECLARE EXIT HANDLER FOR 1062
+    BEGIN
+        ROLLBACK;
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request has already been claimed.';
+    END;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT Status INTO v_Status FROM SERVICE_REQUEST WHERE RequestID = p_RequestID FOR UPDATE;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status <> 'Open' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request has already been claimed.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM TECHNICIAN WHERE UserID = p_TechnicianID AND VerificationStatus = 'Verified') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only verified technicians can take jobs.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM TECHNICIAN WHERE UserID = p_TechnicianID AND IsAvailable = TRUE) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'You must be on shift to claim a job.';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM SERVICE_REQUEST sr
+        JOIN ADDRESS a    ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+        JOIN TECHNICIAN t ON t.UserID = p_TechnicianID
+        WHERE sr.RequestID = p_RequestID
+          AND (a.ZoneCode = t.CurrentZone
+               OR a.ZoneCode IN (SELECT ZoneCode FROM SERVES WHERE TechnicianID = p_TechnicianID))
+          AND NOT EXISTS (
+              SELECT 1 FROM REQUIRES r
+              WHERE r.CategoryID = sr.CategoryID
+                AND r.SkillID NOT IN (SELECT SkillID FROM HAS_SKILL WHERE TechnicianID = p_TechnicianID)
+          )
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request is outside your zones or needs skills you don''t have.';
+    END IF;
+
+    -- trg_job_after_insert marks the request Claimed
+    INSERT INTO JOB (RequestID, TechnicianID) VALUES (p_RequestID, p_TechnicianID);
+
+    COMMIT;
+
+    SELECT LAST_INSERT_ID() AS JobID;
+END $$
+
 
 -- ===================== ADMIN =====================
 

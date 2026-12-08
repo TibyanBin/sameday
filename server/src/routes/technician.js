@@ -25,9 +25,14 @@ router.get('/feed', async (req, res) => {
   res.json(results[0]);
 });
 
+// POST /api/technician/requests/:id/claim   first technician to claim gets the job
+router.post('/requests/:id/claim', async (req, res) => {
+  const [results] = await pool.query('CALL sp_ClaimJob(?, ?)', [req.user.id, req.params.id]);
+  res.status(201).json(results[0][0]);
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   POST   /requests/:id/claim      claim a request (first one wins)
 //   GET    /jobs                    my jobs
 //   GET    /jobs/:jobId             one job + request + status updates
 //   POST   /jobs/:jobId/status      post En route / In progress / Completed
