@@ -19,9 +19,14 @@ router.get('/', async (req, res) => {
   res.json({ area: 'technician', userId: req.user.id, ready: true, ...rows[0] });
 });
 
+// GET /api/technician/feed   open requests I can claim
+router.get('/feed', async (req, res) => {
+  const [results] = await pool.query('CALL sp_GetJobFeed(?)', [req.user.id]);
+  res.json(results[0]);
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   GET    /feed                    open requests I match (zone + skills)
 //   POST   /requests/:id/claim      claim a request (first one wins)
 //   GET    /jobs                    my jobs
 //   GET    /jobs/:jobId             one job + request + status updates
