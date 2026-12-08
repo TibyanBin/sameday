@@ -1,52 +1,66 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth, HOME_BY_ROLE } from './context/AuthContext.jsx';
+import Layout from './components/Layout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+
+import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 
-// TEMPORARY landing page for each role, used to test login.
-// The next setup step replaces these with the real pages and a navbar.
-function RoleHome() {
-  const { user, logout } = useAuth();
-  return (
-    <main className="page">
-      <h1>
-        Welcome, {user.firstName} {user.lastName}
-      </h1>
-      <p>
-        Logged in as <strong>{user.role}</strong> ({user.email})
-        {user.verificationStatus && <> · verification: <strong>{user.verificationStatus}</strong></>}
-      </p>
-      <button onClick={logout}>Log out</button>
-    </main>
-  );
-}
+import CustomerDashboard from './pages/customer/CustomerDashboard.jsx';
+import NewRequest from './pages/customer/NewRequest.jsx';
+import RequestDetail from './pages/customer/RequestDetail.jsx';
+import Profile from './pages/customer/Profile.jsx';
 
-// "/" sends logged-in users to their home page and everyone else to login.
-function Root() {
-  const { user, loading } = useAuth();
-  if (loading) return <p className="page">Loading...</p>;
-  return <Navigate to={user ? HOME_BY_ROLE[user.role] : '/login'} replace />;
-}
+import JobFeed from './pages/technician/JobFeed.jsx';
+import MyJobs from './pages/technician/MyJobs.jsx';
+import JobDetail from './pages/technician/JobDetail.jsx';
+import TechProfile from './pages/technician/TechProfile.jsx';
 
+import AdminDashboard from './pages/admin/AdminDashboard.jsx';
+import PendingTechs from './pages/admin/PendingTechs.jsx';
+import ManageRequests from './pages/admin/ManageRequests.jsx';
+import ManageCatalog from './pages/admin/ManageCatalog.jsx';
+import Reports from './pages/admin/Reports.jsx';
+
+// Every page in the app. Each role's pages are only reachable by that role.
+// To add a page: create it in pages/<role>/, add a <Route> below, and add a
+// link in components/Navbar.jsx.
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Root />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+      <Route element={<Layout />}>
+        {/* Public */}
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
-      <Route element={<ProtectedRoute roles={['customer']} />}>
-        <Route path="/customer" element={<RoleHome />} />
-      </Route>
-      <Route element={<ProtectedRoute roles={['technician']} />}>
-        <Route path="/technician" element={<RoleHome />} />
-      </Route>
-      <Route element={<ProtectedRoute roles={['admin']} />}>
-        <Route path="/admin" element={<RoleHome />} />
-      </Route>
+        {/* Customer */}
+        <Route element={<ProtectedRoute roles={['customer']} />}>
+          <Route path="/customer" element={<CustomerDashboard />} />
+          <Route path="/customer/requests/new" element={<NewRequest />} />
+          <Route path="/customer/requests/:id" element={<RequestDetail />} />
+          <Route path="/customer/profile" element={<Profile />} />
+        </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Technician */}
+        <Route element={<ProtectedRoute roles={['technician']} />}>
+          <Route path="/technician" element={<JobFeed />} />
+          <Route path="/technician/jobs" element={<MyJobs />} />
+          <Route path="/technician/jobs/:id" element={<JobDetail />} />
+          <Route path="/technician/profile" element={<TechProfile />} />
+        </Route>
+
+        {/* Administrator */}
+        <Route element={<ProtectedRoute roles={['admin']} />}>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/technicians" element={<PendingTechs />} />
+          <Route path="/admin/requests" element={<ManageRequests />} />
+          <Route path="/admin/catalog" element={<ManageCatalog />} />
+          <Route path="/admin/reports" element={<Reports />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
     </Routes>
   );
 }

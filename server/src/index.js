@@ -3,6 +3,9 @@ import cors from 'cors';
 import pool from './db.js';
 import authRoutes from './routes/auth.js';
 import lookupRoutes from './routes/lookup.js';
+import customerRoutes from './routes/customer.js';
+import technicianRoutes from './routes/technician.js';
+import adminRoutes from './routes/admin.js';
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET is missing from server/.env. See server/.env.example.');
@@ -29,7 +32,9 @@ app.get('/api/health', async (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/lookup', lookupRoutes);
-// Role routes (customer, technician, admin) get mounted here in the next step.
+app.use('/api/customer', customerRoutes);
+app.use('/api/technician', technicianRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Unknown /api URL
 app.use('/api', (req, res) => {
