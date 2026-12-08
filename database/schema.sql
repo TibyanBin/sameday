@@ -31,7 +31,7 @@ CREATE TABLE USER (
     FirstName     VARCHAR(50)  NOT NULL,
     LastName      VARCHAR(50)  NOT NULL,
     Email         VARCHAR(100) NOT NULL UNIQUE,
-    PasswordHash  VARCHAR(255) NOT NULL,          -- never store real passwords
+    PasswordHash  VARCHAR(255) NOT NULL,          
     DateJoined    DATE         NOT NULL DEFAULT (CURRENT_DATE)
 );
 
