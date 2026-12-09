@@ -146,6 +146,61 @@ BEGIN
     WHERE j.JobID = p_JobID;
 END $$
 
+-- Post the next status update on one of my jobs. Updates can't go backwards
+-- (e.g. En route after In progress), but In progress can be posted more than once.
+DROP PROCEDURE IF EXISTS sp_AddStatusUpdate $$
+CREATE PROCEDURE sp_AddStatusUpdate(IN p_TechnicianID INT, IN p_JobID INT,
+                                    IN p_Status VARCHAR(15), IN p_Note VARCHAR(255))
+BEGIN
+    DECLARE v_JobID INT;
+    DECLARE v_Latest VARCHAR(15);
+    DECLARE v_NextNo INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    -- lock the job so two updates can't get the same number
+    SELECT JobID INTO v_JobID FROM JOB
+     WHERE JobID = p_JobID AND TechnicianID = p_TechnicianID FOR UPDATE;
+
+    IF v_JobID IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Job not found.';
+    END IF;
+    IF p_Status NOT IN ('En route', 'In progress', 'Completed') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Status must be En route, In progress or Completed.';
+    END IF;
+
+    SELECT UpdateStatus INTO v_Latest FROM STATUS_UPDATE
+     WHERE JobID = p_JobID ORDER BY UpdateNo DESC LIMIT 1;
+
+    IF (SELECT sr.Status FROM SERVICE_REQUEST sr JOIN JOB j ON j.RequestID = sr.RequestID
+         WHERE j.JobID = p_JobID) <> 'Claimed' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This job is no longer active.';
+    END IF;
+    IF p_Status = 'En route' AND v_Latest = 'En route' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'You are already marked En route.';
+    END IF;
+    IF FIELD(p_Status, 'En route', 'In progress', 'Completed')
+       < FIELD(v_Latest, 'En route', 'In progress', 'Completed') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Status updates can''t go backwards.';
+    END IF;
+
+    SELECT COALESCE(MAX(UpdateNo), 0) + 1 INTO v_NextNo FROM STATUS_UPDATE WHERE JobID = p_JobID;
+
+    -- trg_status_after_insert completes the request on 'Completed'
+    INSERT INTO STATUS_UPDATE (JobID, UpdateNo, UpdateStatus, Note)
+    VALUES (p_JobID, v_NextNo, p_Status, NULLIF(TRIM(p_Note), ''));
+
+    COMMIT;
+
+    SELECT v_NextNo AS UpdateNo;
+END $$
+
 
 -- ===================== ADMIN =====================
 

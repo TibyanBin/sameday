@@ -47,9 +47,20 @@ router.get('/jobs/:jobId', async (req, res) => {
   });
 });
 
+// POST /api/technician/jobs/:jobId/status   body: { status, note }
+router.post('/jobs/:jobId/status', async (req, res) => {
+  const { status, note } = req.body;
+  const [results] = await pool.query('CALL sp_AddStatusUpdate(?, ?, ?, ?)', [
+    req.user.id,
+    req.params.jobId,
+    status,
+    note || null,
+  ]);
+  res.status(201).json(results[0][0]);
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   POST   /jobs/:jobId/status      post En route / In progress / Completed
 //   PATCH  /jobs/:jobId/fault-side  record Customer or Provider fault
 //   PATCH  /availability            go on / off shift, update current zone
 //   GET    /profile                 my skills, zones, rating

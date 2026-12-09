@@ -4,16 +4,73 @@ import { api } from '../../api/client.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatDate } from '../../utils/format.js';
 
+const STATUS_ORDER = ['En route', 'In progress', 'Completed'];
+
+function StatusForm({ job, onPosted }) {
+  const latest = job.updates.length ? job.updates[job.updates.length - 1].UpdateStatus : null;
+  const latestIndex = STATUS_ORDER.indexOf(latest);
+  // Only allow moving forward. In progress can be repeated to add more notes.
+  const options = STATUS_ORDER.filter((s, i) => i > latestIndex || (i === latestIndex && s === 'In progress'));
+
+  const [status, setStatus] = useState(options[0]);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (status === 'Completed' && !window.confirm('Mark this job as completed? This cannot be undone.')) return;
+    setError('');
+    setSaving(true);
+    try {
+      await api.post(`/technician/jobs/${job.JobID}/status`, { status, note });
+      setNote('');
+      onPosted();
+    } catch (err) {
+      setError(err.message);
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="form">
+      <h3>Post an update</h3>
+      <div className="row">
+        <label>
+          Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            {options.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Note (optional)
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} />
+        </label>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <button type="submit" disabled={saving}>
+        {saving ? 'Posting...' : 'Post update'}
+      </button>
+    </form>
+  );
+}
+
 export default function JobDetail() {
   const { id } = useParams();
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  function loadJob() {
     api
       .get(`/technician/jobs/${id}`)
       .then(setJob)
       .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    loadJob();
   }, [id]);
 
   if (error) {
@@ -94,6 +151,7 @@ export default function JobDetail() {
             ))}
           </ol>
         )}
+        {job.Status === 'Claimed' && <StatusForm key={job.updates.length} job={job} onPosted={loadJob} />}
       </section>
     </main>
   );
