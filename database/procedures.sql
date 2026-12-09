@@ -223,8 +223,8 @@ BEGIN
     UPDATE JOB SET FaultSide = p_FaultSide WHERE JobID = p_JobID;
 END $$
 
--- A technician's profile. Returns four result sets:
--- details (with average rating), skills, zones served, reviews.
+-- A technician's profile. Returns five result sets:
+-- details (with average rating), skills, zones served, reviews, phones.
 DROP PROCEDURE IF EXISTS sp_GetTechProfile $$
 CREATE PROCEDURE sp_GetTechProfile(IN p_TechnicianID INT)
 BEGIN
@@ -260,6 +260,8 @@ BEGIN
     JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
     WHERE j.TechnicianID = p_TechnicianID
     ORDER BY r.ReviewDate DESC;
+
+    SELECT Phone FROM USER_PHONE WHERE UserID = p_TechnicianID ORDER BY Phone;
 END $$
 
 -- Go on or off shift and set the zone the technician is in right now.
@@ -281,6 +283,128 @@ BEGIN
            LocationUpdatedAt = IF(p_CurrentZone <=> CurrentZone, LocationUpdatedAt, NOW()),
            CurrentZone = p_CurrentZone
      WHERE UserID = p_TechnicianID;
+END $$
+
+-- Update name, phones, experience and (for independents) business name and rate.
+-- p_Phones is a JSON array of strings, e.g. '["403-555-0101", "587-555-0102"]'.
+-- Carrier name and employee number can't be changed here.
+DROP PROCEDURE IF EXISTS sp_UpdateTechDetails $$
+CREATE PROCEDURE sp_UpdateTechDetails(IN p_TechnicianID INT, IN p_FirstName VARCHAR(50), IN p_LastName VARCHAR(50),
+                                      IN p_YearsExperience INT, IN p_BusinessName VARCHAR(100),
+                                      IN p_HourlyRate DECIMAL(6,2), IN p_Phones JSON)
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    IF TRIM(COALESCE(p_FirstName, '')) = '' OR TRIM(COALESCE(p_LastName, '')) = '' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'First and last name are required.';
+    END IF;
+    IF p_YearsExperience IS NULL OR p_YearsExperience < 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Years of experience can''t be negative.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM INDEPENDENT WHERE UserID = p_TechnicianID)
+       AND (TRIM(COALESCE(p_BusinessName, '')) = '' OR COALESCE(p_HourlyRate, 0) <= 0) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Business name and an hourly rate above 0 are required.';
+    END IF;
+
+    START TRANSACTION;
+
+    UPDATE USER SET FirstName = TRIM(p_FirstName), LastName = TRIM(p_LastName)
+     WHERE UserID = p_TechnicianID;
+    UPDATE TECHNICIAN SET YearsExperience = p_YearsExperience
+     WHERE UserID = p_TechnicianID;
+    UPDATE INDEPENDENT SET BusinessName = TRIM(p_BusinessName), HourlyRate = p_HourlyRate
+     WHERE UserID = p_TechnicianID;
+
+    DELETE FROM USER_PHONE WHERE UserID = p_TechnicianID;
+    INSERT INTO USER_PHONE (UserID, Phone)
+    SELECT DISTINCT p_TechnicianID, TRIM(jt.Phone)
+    FROM JSON_TABLE(p_Phones, '$[*]' COLUMNS (Phone VARCHAR(20) PATH '$')) jt
+    WHERE TRIM(COALESCE(jt.Phone, '')) <> '';
+
+    IF NOT EXISTS (SELECT 1 FROM USER_PHONE WHERE UserID = p_TechnicianID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'At least one phone number is required.';
+    END IF;
+
+    COMMIT;
+END $$
+
+-- Replace a technician's skills.
+-- p_Skills is a JSON array, e.g. '[{"skillId": 1, "certifiedOn": "2021-03-15"}, {"skillId": 2}]'.
+DROP PROCEDURE IF EXISTS sp_SetTechSkills $$
+CREATE PROCEDURE sp_SetTechSkills(IN p_TechnicianID INT, IN p_Skills JSON)
+BEGIN
+    DECLARE EXIT HANDLER FOR 1452
+    BEGIN
+        ROLLBACK;
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'One of the selected skills does not exist.';
+    END;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    IF EXISTS (
+        SELECT 1 FROM JSON_TABLE(p_Skills, '$[*]' COLUMNS (CertifiedOn VARCHAR(20) PATH '$.certifiedOn')) jt
+        WHERE jt.CertifiedOn IS NOT NULL AND jt.CertifiedOn <> ''
+          AND (jt.CertifiedOn NOT REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+               OR STR_TO_DATE(jt.CertifiedOn, '%Y-%m-%d') IS NULL)
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Certification dates must be valid dates (YYYY-MM-DD).';
+    END IF;
+
+    START TRANSACTION;
+
+    DELETE FROM HAS_SKILL WHERE TechnicianID = p_TechnicianID;
+    -- the same skill listed twice keeps the date that was given
+    INSERT INTO HAS_SKILL (TechnicianID, SkillID, CertifiedOn)
+    SELECT * FROM (
+        SELECT p_TechnicianID AS TechnicianID, jt.SkillID,
+               STR_TO_DATE(NULLIF(jt.CertifiedOn, ''), '%Y-%m-%d') AS CertifiedOn
+        FROM JSON_TABLE(p_Skills, '$[*]' COLUMNS (
+                 SkillID     INT         PATH '$.skillId',
+                 CertifiedOn VARCHAR(20) PATH '$.certifiedOn'
+             )) jt
+        WHERE jt.SkillID IS NOT NULL
+    ) AS new
+    ON DUPLICATE KEY UPDATE CertifiedOn = COALESCE(new.CertifiedOn, HAS_SKILL.CertifiedOn);
+
+    COMMIT;
+END $$
+
+-- Replace the zones a technician serves. At least one is required.
+-- p_Zones is a JSON array of zone codes, e.g. '["T2N", "T3A"]'.
+DROP PROCEDURE IF EXISTS sp_SetTechZones $$
+CREATE PROCEDURE sp_SetTechZones(IN p_TechnicianID INT, IN p_Zones JSON)
+BEGIN
+    DECLARE EXIT HANDLER FOR 1452
+    BEGIN
+        ROLLBACK;
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'One of the selected zones does not exist.';
+    END;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    DELETE FROM SERVES WHERE TechnicianID = p_TechnicianID;
+    INSERT INTO SERVES (TechnicianID, ZoneCode)
+    SELECT DISTINCT p_TechnicianID, jt.ZoneCode
+    FROM JSON_TABLE(p_Zones, '$[*]' COLUMNS (ZoneCode CHAR(3) PATH '$')) jt
+    WHERE jt.ZoneCode IS NOT NULL;
+
+    IF NOT EXISTS (SELECT 1 FROM SERVES WHERE TechnicianID = p_TechnicianID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Choose at least one zone you serve.';
+    END IF;
+
+    COMMIT;
 END $$
 
 

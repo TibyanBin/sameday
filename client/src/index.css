@@ -333,3 +333,16 @@ button.secondary,
   padding-top: 8px;
   margin-top: 8px;
 }
+
+.skill-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-header button.secondary {
+  padding: 4px 12px;
+  font-size: 0.9rem;
+}
