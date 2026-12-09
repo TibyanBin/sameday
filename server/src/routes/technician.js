@@ -59,9 +59,14 @@ router.post('/jobs/:jobId/status', async (req, res) => {
   res.status(201).json(results[0][0]);
 });
 
+// PATCH /api/technician/jobs/:jobId/fault-side   body: { faultSide: 'Customer' | 'Provider' }
+router.patch('/jobs/:jobId/fault-side', async (req, res) => {
+  await pool.query('CALL sp_SetFaultSide(?, ?, ?)', [req.user.id, req.params.jobId, req.body.faultSide || null]);
+  res.json({ faultSide: req.body.faultSide });
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   PATCH  /jobs/:jobId/fault-side  record Customer or Provider fault
 //   PATCH  /availability            go on / off shift, update current zone
 //   GET    /profile                 my skills, zones, rating
 //

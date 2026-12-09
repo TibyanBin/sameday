@@ -314,3 +314,16 @@ button.secondary,
 .timeline li {
   margin-bottom: 12px;
 }
+
+.button-group {
+  display: flex;
+  gap: 8px;
+}
+
+.button-group button.secondary {
+  color: #23291e;
+}
+
+.button-group button:disabled:not(.secondary) {
+  opacity: 1;
+}

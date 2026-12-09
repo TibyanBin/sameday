@@ -57,6 +57,47 @@ function StatusForm({ job, onPosted }) {
   );
 }
 
+function FaultSide({ job, onSaved }) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function choose(side) {
+    setError('');
+    setSaving(true);
+    try {
+      await api.patch(`/technician/jobs/${job.JobID}/fault-side`, { faultSide: side });
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    }
+    setSaving(false);
+  }
+
+  if (job.Status !== 'Claimed') {
+    return <p>Fault side: {job.FaultSide || <span className="muted">Not recorded</span>}</p>;
+  }
+
+  return (
+    <div>
+      <p>Fault side: {job.FaultSide || <span className="muted">Not recorded yet (needed before completing)</span>}</p>
+      <div className="button-group">
+        {['Customer', 'Provider'].map((side) => (
+          <button
+            key={side}
+            type="button"
+            className={job.FaultSide === side ? '' : 'secondary'}
+            disabled={saving || job.FaultSide === side}
+            onClick={() => choose(side)}
+          >
+            {side} side
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
 export default function JobDetail() {
   const { id } = useParams();
   const [job, setJob] = useState(null);
@@ -104,7 +145,7 @@ export default function JobDetail() {
           <p>Posted: {formatDate(job.CreatedAt)}</p>
           <p>Accepted: {formatDate(job.AcceptedAt)}</p>
           <p>Fault is usually on the {job.TypicalSide.toLowerCase()} side</p>
-          <p>Fault side: {job.FaultSide || <span className="muted">Not recorded yet</span>}</p>
+          <FaultSide job={job} onSaved={loadJob} />
           {job.photos.length > 0 && (
             <>
               <h3>Photos</h3>
