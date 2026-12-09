@@ -286,5 +286,28 @@ END $$
 
 -- ===================== ADMIN =====================
 
+-- List technicians (optionally filtered by status) with type, skills, zones and reviewer.
+DROP PROCEDURE IF EXISTS sp_ListTechnicians $$
+CREATE PROCEDURE sp_ListTechnicians(IN p_Status VARCHAR(10))
+BEGIN
+    SELECT t.UserID AS TechnicianID, u.FirstName, u.LastName, u.Email, u.DateJoined,
+           t.VerificationStatus, t.YearsExperience, t.IsAvailable, t.ReviewedOn, t.RejectionNote,
+           CASE WHEN i.UserID IS NOT NULL THEN 'Independent'
+                WHEN ct.UserID IS NOT NULL THEN 'Carrier' END AS TechType,
+           COALESCE(i.BusinessName, ct.CarrierName) AS Company,
+           (SELECT GROUP_CONCAT(s.SkillName ORDER BY s.SkillName SEPARATOR ', ')
+              FROM HAS_SKILL hs JOIN SKILL s ON s.SkillID = hs.SkillID
+             WHERE hs.TechnicianID = t.UserID) AS Skills,
+           (SELECT GROUP_CONCAT(sv.ZoneCode ORDER BY sv.ZoneCode SEPARATOR ', ')
+              FROM SERVES sv WHERE sv.TechnicianID = t.UserID) AS Zones,
+           CONCAT(a.FirstName, ' ', a.LastName) AS ReviewedBy
+    FROM TECHNICIAN t
+    JOIN USER u               ON u.UserID = t.UserID
+    LEFT JOIN INDEPENDENT i   ON i.UserID = t.UserID
+    LEFT JOIN CARRIER_TECH ct ON ct.UserID = t.UserID
+    LEFT JOIN USER a          ON a.UserID = t.AdminID
+    WHERE p_Status IS NULL OR t.VerificationStatus = p_Status
+    ORDER BY FIELD(t.VerificationStatus, 'Pending', 'Verified', 'Rejected'), u.DateJoined;
+END $$
 
 DELIMITER ;
