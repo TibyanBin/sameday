@@ -5,7 +5,25 @@ USE SameDay;
 DELIMITER $$
 
 -- ===================== CUSTOMER =====================
+-- A customer's profile. Returns three result sets:
+-- details, phone numbers, saved addresses (InUse = a request refers to it).
+DROP PROCEDURE IF EXISTS sp_GetCustomerProfile $$
+CREATE PROCEDURE sp_GetCustomerProfile(IN p_CustomerID INT)
+BEGIN
+    SELECT u.FirstName, u.LastName, u.Email, u.DateJoined, c.PreferredContact
+    FROM CUSTOMER c
+    JOIN USER u ON u.UserID = c.UserID
+    WHERE c.UserID = p_CustomerID;
 
+    SELECT Phone FROM USER_PHONE WHERE UserID = p_CustomerID ORDER BY Phone;
+
+    SELECT a.AddressNo, a.Street, a.Unit, a.City, a.Province, a.PostalCode, a.ZoneCode,
+           EXISTS (SELECT 1 FROM SERVICE_REQUEST sr
+                    WHERE sr.CustomerID = a.CustomerID AND sr.AddressNo = a.AddressNo) AS InUse
+    FROM ADDRESS a
+    WHERE a.CustomerID = p_CustomerID
+    ORDER BY a.AddressNo;
+END $$
 
 -- ===================== TECHNICIAN =====================
 
