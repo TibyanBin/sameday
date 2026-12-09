@@ -11,7 +11,15 @@ router.use(requireRole('customer'));
 router.get('/', (req, res) => {
   res.json({ area: 'customer', userId: req.user.id, ready: true });
 });
-
+// GET /api/customer/profile   my details, phone numbers and saved addresses
+router.get('/profile', async (req, res) => {
+  const [results] = await pool.query('CALL sp_GetCustomerProfile(?)', [req.user.id]);
+  res.json({
+    ...results[0][0],
+    phones: results[1].map((row) => row.Phone),
+    addresses: results[2],
+  });
+});
 // ---------------------------------------------------------------------
 // TODO (customer features): add routes below. Examples:
 //   GET    /addresses             list my saved addresses
