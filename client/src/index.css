@@ -249,3 +249,87 @@ button.secondary,
   gap: 20px;
   margin-top: 24px;
 }
+
+/* Cards (job feed, job lists) */
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.card {
+  background: white;
+  border: 1px solid #d7dccf;
+  border-radius: 8px;
+  padding: 14px 18px;
+}
+
+.card p {
+  margin: 6px 0;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.success {
+  color: #067647;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.card-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-link:hover {
+  border-color: #2f6b3a;
+}
+
+/* Detail pages */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+}
+
+.timeline {
+  padding-left: 20px;
+}
+
+.timeline li {
+  margin-bottom: 12px;
+}
+
+.button-group {
+  display: flex;
+  gap: 8px;
+}
+
+.button-group button.secondary {
+  color: #23291e;
+}
+
+.button-group button:disabled:not(.secondary) {
+  opacity: 1;
+}
+
+.review {
+  border-top: 1px solid #e4e8dd;
+  padding-top: 8px;
+  margin-top: 8px;
+}
