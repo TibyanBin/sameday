@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
-
-function formatDate(value) {
-  if (!value) return 'Any time';
-  return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-}
+import { formatDate } from '../../utils/format.js';
 
 export default function JobFeed() {
   const [requests, setRequests] = useState([]);

@@ -31,9 +31,14 @@ router.post('/requests/:id/claim', async (req, res) => {
   res.status(201).json(results[0][0]);
 });
 
+// GET /api/technician/jobs   jobs I have claimed
+router.get('/jobs', async (req, res) => {
+  const [results] = await pool.query('CALL sp_GetMyJobs(?)', [req.user.id]);
+  res.json(results[0]);
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   GET    /jobs                    my jobs
 //   GET    /jobs/:jobId             one job + request + status updates
 //   POST   /jobs/:jobId/status      post En route / In progress / Completed
 //   PATCH  /jobs/:jobId/fault-side  record Customer or Provider fault

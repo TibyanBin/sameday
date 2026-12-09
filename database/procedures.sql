@@ -93,6 +93,26 @@ BEGIN
     SELECT LAST_INSERT_ID() AS JobID;
 END $$
 
+-- A technician's jobs with the request status and the latest status update.
+-- Active (Claimed) jobs first, newest first.
+DROP PROCEDURE IF EXISTS sp_GetMyJobs $$
+CREATE PROCEDURE sp_GetMyJobs(IN p_TechnicianID INT)
+BEGIN
+    SELECT j.JobID, j.RequestID, j.AcceptedAt, j.FaultSide,
+           sr.Status, sr.Priority, sr.PreferredTime, c.Name AS Category,
+           u.FirstName AS CustomerName, a.City, a.ZoneCode,
+           (SELECT su.UpdateStatus FROM STATUS_UPDATE su
+             WHERE su.JobID = j.JobID
+             ORDER BY su.UpdateNo DESC LIMIT 1) AS LatestUpdate
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a          ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN USER u             ON u.UserID = sr.CustomerID
+    WHERE j.TechnicianID = p_TechnicianID
+    ORDER BY sr.Status = 'Claimed' DESC, j.AcceptedAt DESC;
+END $$
+
 
 -- ===================== ADMIN =====================
 
