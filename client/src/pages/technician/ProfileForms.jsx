@@ -243,16 +243,18 @@ export function ZonesForm({ profile, zones, onSaved, onCancel }) {
 
   return (
     <form onSubmit={handleSubmit} className="form">
-      {zones.map((z) => (
-        <label key={z.ZoneCode} className="inline">
-          <input
-            type="checkbox"
-            checked={selected.includes(z.ZoneCode)}
-            onChange={() => toggle(z.ZoneCode)}
-          />
-          {z.ZoneCode} - {z.Region}
-        </label>
-      ))}
+      <div className="checkbox-scroll">
+        {zones.map((z) => (
+          <label key={z.ZoneCode} className="inline">
+            <input
+              type="checkbox"
+              checked={selected.includes(z.ZoneCode)}
+              onChange={() => toggle(z.ZoneCode)}
+            />
+            {z.ZoneCode} - {z.Region}
+          </label>
+        ))}
+      </div>
       {error && <p className="error">{error}</p>}
       <FormButtons saving={saving} onCancel={onCancel} />
     </form>

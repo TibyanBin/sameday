@@ -346,3 +346,12 @@ button.secondary,
   padding: 4px 12px;
   font-size: 0.9rem;
 }
+
+/* Long checkbox lists (e.g. zones) */
+.checkbox-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
