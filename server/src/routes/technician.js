@@ -65,14 +65,22 @@ router.patch('/jobs/:jobId/fault-side', async (req, res) => {
   res.json({ faultSide: req.body.faultSide });
 });
 
-// ---------------------------------------------------------------------
-// TODO (technician features): add routes below. Examples:
-//   PATCH  /availability            go on / off shift, update current zone
-//   GET    /profile                 my skills, zones, rating
-//
-// Call stored procedures with:
-//   const [results] = await pool.query('CALL ProcedureName(?, ?)', [a, b]);
-//   const rows = results[0];   // first result set
-// ---------------------------------------------------------------------
+// GET /api/technician/profile   my details, skills, zones and reviews
+router.get('/profile', async (req, res) => {
+  const [results] = await pool.query('CALL sp_GetTechProfile(?)', [req.user.id]);
+  res.json({
+    ...results[0][0],
+    skills: results[1],
+    zones: results[2],
+    reviews: results[3],
+  });
+});
+
+// PATCH /api/technician/availability   body: { isAvailable, currentZone }
+router.patch('/availability', async (req, res) => {
+  const { isAvailable, currentZone } = req.body;
+  await pool.query('CALL sp_SetAvailability(?, ?, ?)', [req.user.id, Boolean(isAvailable), currentZone || null]);
+  res.json({ isAvailable: Boolean(isAvailable), currentZone: currentZone || null });
+});
 
 export default router;

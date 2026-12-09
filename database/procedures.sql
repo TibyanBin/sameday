@@ -223,6 +223,66 @@ BEGIN
     UPDATE JOB SET FaultSide = p_FaultSide WHERE JobID = p_JobID;
 END $$
 
+-- A technician's profile. Returns four result sets:
+-- details (with average rating), skills, zones served, reviews.
+DROP PROCEDURE IF EXISTS sp_GetTechProfile $$
+CREATE PROCEDURE sp_GetTechProfile(IN p_TechnicianID INT)
+BEGIN
+    SELECT u.FirstName, u.LastName, u.Email, u.DateJoined,
+           t.VerificationStatus, t.IsAvailable, t.YearsExperience, t.ReviewedOn,
+           t.RejectionNote, t.CurrentZone, t.LocationUpdatedAt,
+           i.BusinessName, i.HourlyRate, ct.CarrierName, ct.EmployeeNo,
+           (SELECT ROUND(AVG(r.Rating), 1) FROM REVIEW r
+              JOIN JOB j ON j.JobID = r.JobID
+             WHERE j.TechnicianID = p_TechnicianID) AS AvgRating
+    FROM TECHNICIAN t
+    JOIN USER u              ON u.UserID = t.UserID
+    LEFT JOIN INDEPENDENT i  ON i.UserID = t.UserID
+    LEFT JOIN CARRIER_TECH ct ON ct.UserID = t.UserID
+    WHERE t.UserID = p_TechnicianID;
+
+    SELECT s.SkillID, s.SkillName, hs.CertifiedOn
+    FROM HAS_SKILL hs
+    JOIN SKILL s ON s.SkillID = hs.SkillID
+    WHERE hs.TechnicianID = p_TechnicianID
+    ORDER BY s.SkillName;
+
+    SELECT z.ZoneCode, z.Region
+    FROM SERVES sv
+    JOIN ZONE z ON z.ZoneCode = sv.ZoneCode
+    WHERE sv.TechnicianID = p_TechnicianID
+    ORDER BY z.ZoneCode;
+
+    SELECT r.ReviewID, r.Rating, r.Comment, r.ReviewDate, c.Name AS Category
+    FROM REVIEW r
+    JOIN JOB j              ON j.JobID = r.JobID
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    WHERE j.TechnicianID = p_TechnicianID
+    ORDER BY r.ReviewDate DESC;
+END $$
+
+-- Go on or off shift and set the zone the technician is in right now.
+-- Only verified technicians can go on shift.
+DROP PROCEDURE IF EXISTS sp_SetAvailability $$
+CREATE PROCEDURE sp_SetAvailability(IN p_TechnicianID INT, IN p_IsAvailable BOOLEAN, IN p_CurrentZone CHAR(3))
+BEGIN
+    IF p_IsAvailable AND NOT EXISTS (
+        SELECT 1 FROM TECHNICIAN WHERE UserID = p_TechnicianID AND VerificationStatus = 'Verified'
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only verified technicians can go on shift.';
+    END IF;
+    IF p_CurrentZone IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ZONE WHERE ZoneCode = p_CurrentZone) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unknown zone.';
+    END IF;
+
+    UPDATE TECHNICIAN
+       SET IsAvailable = p_IsAvailable,
+           LocationUpdatedAt = IF(p_CurrentZone <=> CurrentZone, LocationUpdatedAt, NOW()),
+           CurrentZone = p_CurrentZone
+     WHERE UserID = p_TechnicianID;
+END $$
+
 
 -- ===================== ADMIN =====================
 
