@@ -293,3 +293,24 @@ button.secondary,
 .card-link:hover {
   border-color: #2f6b3a;
 }
+
+/* Detail pages */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+}
+
+.timeline {
+  padding-left: 20px;
+}
+
+.timeline li {
+  margin-bottom: 12px;
+}

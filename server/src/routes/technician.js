@@ -37,9 +37,18 @@ router.get('/jobs', async (req, res) => {
   res.json(results[0]);
 });
 
+// GET /api/technician/jobs/:jobId   one of my jobs with its status updates and photos
+router.get('/jobs/:jobId', async (req, res) => {
+  const [results] = await pool.query('CALL sp_GetJobDetail(?, ?)', [req.user.id, req.params.jobId]);
+  res.json({
+    ...results[0][0],
+    updates: results[1],
+    photos: results[2].map((row) => row.Photo),
+  });
+});
+
 // ---------------------------------------------------------------------
 // TODO (technician features): add routes below. Examples:
-//   GET    /jobs/:jobId             one job + request + status updates
 //   POST   /jobs/:jobId/status      post En route / In progress / Completed
 //   PATCH  /jobs/:jobId/fault-side  record Customer or Provider fault
 //   PATCH  /availability            go on / off shift, update current zone

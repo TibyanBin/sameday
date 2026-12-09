@@ -113,6 +113,39 @@ BEGIN
     ORDER BY sr.Status = 'Claimed' DESC, j.AcceptedAt DESC;
 END $$
 
+-- One job for the technician who has it. Returns three result sets:
+-- the job with its request, customer and address; the status updates; the photos.
+DROP PROCEDURE IF EXISTS sp_GetJobDetail $$
+CREATE PROCEDURE sp_GetJobDetail(IN p_TechnicianID INT, IN p_JobID INT)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM JOB WHERE JobID = p_JobID AND TechnicianID = p_TechnicianID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Job not found.';
+    END IF;
+
+    SELECT j.JobID, j.AcceptedAt, j.FaultSide,
+           sr.RequestID, sr.Status, sr.CreatedAt, sr.Description, sr.PreferredTime, sr.Priority,
+           c.Name AS Category, c.TypicalSide,
+           u.FirstName, u.LastName, u.Email,
+           (SELECT GROUP_CONCAT(Phone SEPARATOR ', ') FROM USER_PHONE WHERE UserID = u.UserID) AS Phones,
+           a.Street, a.Unit, a.City, a.Province, a.PostalCode
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a          ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN USER u             ON u.UserID = sr.CustomerID
+    WHERE j.JobID = p_JobID;
+
+    SELECT UpdateNo, UpdateStatus, UpdatedAt, Note
+    FROM STATUS_UPDATE
+    WHERE JobID = p_JobID
+    ORDER BY UpdateNo;
+
+    SELECT p.Photo
+    FROM REQUEST_PHOTO p
+    JOIN JOB j ON j.RequestID = p.RequestID
+    WHERE j.JobID = p_JobID;
+END $$
+
 
 -- ===================== ADMIN =====================
 
