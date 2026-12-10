@@ -27,6 +27,7 @@ export default function JobFeed() {
   }, []);
 
   async function handleClaim(requestId) {
+    if (!window.confirm(`Claim request #${requestId}? You will be responsible for completing it.`)) return;
     setError('');
     setClaimed(null);
     setClaimingId(requestId);
