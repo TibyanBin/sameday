@@ -57,4 +57,17 @@ router.post('/requests/:id/cancel', async (req, res) => {
   res.json({ requestId: Number(req.params.id), status: 'Cancelled' });
 });
 
+
+// GET /api/admin/reports   response times, top technicians and fault sides in one response
+router.get('/reports', async (req, res) => {
+  const [times] = await pool.query('CALL sp_ReportResponseTimes()');
+  const [top] = await pool.query('CALL sp_ReportTopTechnicians(?)', [10]);
+  const [faults] = await pool.query('CALL sp_ReportFaultSides()');
+  res.json({
+    responseTimes: { overall: times[0][0], byCategory: times[1] },
+    topTechnicians: top[0],
+    faultSides: faults[0],
+  });
+});
+
 export default router;
