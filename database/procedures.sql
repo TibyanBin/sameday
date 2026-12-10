@@ -55,6 +55,64 @@ BEGIN
     COMMIT;
 END $$
 
+-- Add (p_AddressNo IS NULL) or edit one of my addresses.
+-- The zone and province come from the first 3 characters of the postal code.
+-- An address that a request refers to can't be edited, to keep history correct.
+DROP PROCEDURE IF EXISTS sp_SaveAddress $$
+CREATE PROCEDURE sp_SaveAddress(IN p_CustomerID INT, IN p_AddressNo INT, IN p_Street VARCHAR(100),
+                                IN p_Unit VARCHAR(10), IN p_City VARCHAR(50), IN p_PostalCode VARCHAR(10))
+BEGIN
+    DECLARE v_Postal VARCHAR(10);
+    DECLARE v_Province CHAR(2);
+    DECLARE v_Lock INT;
+    DECLARE v_No INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SET v_Postal = UPPER(REPLACE(p_PostalCode, ' ', ''));
+    IF NOT v_Postal REGEXP '^[A-Z][0-9][A-Z][0-9][A-Z][0-9]$' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Enter a postal code like T2N 1N4.';
+    END IF;
+    SET v_Postal = CONCAT(LEFT(v_Postal, 3), ' ', RIGHT(v_Postal, 3));
+
+    SET v_Province = (SELECT Province FROM ZONE WHERE ZoneCode = LEFT(v_Postal, 3));
+    IF v_Province IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SameDay doesn''t serve that postal code yet.';
+    END IF;
+
+    START TRANSACTION;
+
+    -- lock the customer so two new addresses can't get the same number
+    SELECT UserID INTO v_Lock FROM CUSTOMER WHERE UserID = p_CustomerID FOR UPDATE;
+
+    IF p_AddressNo IS NULL THEN
+        SELECT COALESCE(MAX(AddressNo), 0) + 1 INTO v_No FROM ADDRESS WHERE CustomerID = p_CustomerID;
+        INSERT INTO ADDRESS (CustomerID, AddressNo, Street, Unit, City, Province, PostalCode, ZoneCode)
+        VALUES (p_CustomerID, v_No, p_Street, NULLIF(TRIM(p_Unit), ''), p_City,
+                v_Province, v_Postal, LEFT(v_Postal, 3));
+    ELSE
+        SET v_No = p_AddressNo;
+        IF NOT EXISTS (SELECT 1 FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = v_No) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Address not found.';
+        END IF;
+        IF EXISTS (SELECT 1 FROM SERVICE_REQUEST WHERE CustomerID = p_CustomerID AND AddressNo = v_No) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This address is used by a request and can''t be changed.';
+        END IF;
+        UPDATE ADDRESS
+           SET Street = p_Street, Unit = NULLIF(TRIM(p_Unit), ''), City = p_City,
+               Province = v_Province, PostalCode = v_Postal, ZoneCode = LEFT(v_Postal, 3)
+         WHERE CustomerID = p_CustomerID AND AddressNo = v_No;
+    END IF;
+
+    COMMIT;
+
+    SELECT v_No AS AddressNo;
+END $$
+
 -- ===================== TECHNICIAN =====================
 
 -- Open requests a technician can take: the request's zone is one they serve
