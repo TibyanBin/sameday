@@ -25,6 +25,36 @@ BEGIN
     ORDER BY a.AddressNo;
 END $$
 
+-- Update name, preferred contact method and phone numbers together.
+-- p_Phones is a JSON array, e.g. '["403-555-0133"]'.
+DROP PROCEDURE IF EXISTS sp_UpdateCustomerProfile $$
+CREATE PROCEDURE sp_UpdateCustomerProfile(IN p_CustomerID INT, IN p_FirstName VARCHAR(50),
+                                          IN p_LastName VARCHAR(50), IN p_PreferredContact VARCHAR(10),
+                                          IN p_Phones JSON)
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    IF JSON_LENGTH(p_Phones) = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'At least one phone number is required.';
+    END IF;
+
+    START TRANSACTION;
+
+    UPDATE USER SET FirstName = p_FirstName, LastName = p_LastName WHERE UserID = p_CustomerID;
+    UPDATE CUSTOMER SET PreferredContact = p_PreferredContact WHERE UserID = p_CustomerID;
+
+    DELETE FROM USER_PHONE WHERE UserID = p_CustomerID;
+    INSERT INTO USER_PHONE (UserID, Phone)
+    SELECT DISTINCT p_CustomerID, jt.Phone
+    FROM JSON_TABLE(p_Phones, '$[*]' COLUMNS (Phone VARCHAR(20) PATH '$')) AS jt;
+
+    COMMIT;
+END $$
+
 -- ===================== TECHNICIAN =====================
 
 -- Open requests a technician can take: the request's zone is one they serve

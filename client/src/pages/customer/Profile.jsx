@@ -28,6 +28,17 @@ export default function Profile() {
         <p>Phone: {profile.phones.join(', ')}</p>
         <p>Preferred contact: {profile.PreferredContact}</p>
       </section>
+
+      <section className="card">
+        <h2>Saved addresses</h2>
+        {profile.addresses.length === 0 && <p className="muted">No addresses yet.</p>}
+        {profile.addresses.map((a) => (
+          <p key={a.AddressNo}>
+            {a.Unit && `${a.Unit} - `}
+            {a.Street}, {a.City}, {a.Province} {a.PostalCode}
+          </p>
+        ))}
+      </section>
     </main>
   );
 }
