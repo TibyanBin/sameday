@@ -171,7 +171,19 @@ export default function JobDetail() {
             <br />
             {job.City}, {job.Province} {job.PostalCode}
           </p>
-          <p>Phone: {job.Phones || <span className="muted">None on file</span>}</p>
+          <p>
+            Phone:{' '}
+            {job.Phones ? (
+              job.Phones.split(', ').map((phone, i) => (
+                <span key={phone}>
+                  {i > 0 && ', '}
+                  <a href={`tel:${phone}`}>{phone}</a>
+                </span>
+              ))
+            ) : (
+              <span className="muted">None on file</span>
+            )}
+          </p>
           <p>
             Email: <a href={`mailto:${job.Email}`}>{job.Email}</a>
           </p>
