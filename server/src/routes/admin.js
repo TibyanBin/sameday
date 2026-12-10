@@ -13,20 +13,23 @@ router.get('/', async (req, res) => {
   res.json({ area: 'admin', userId: req.user.id, ready: true, ...rows[0] });
 });
 
-// ---------------------------------------------------------------------
-// TODO (admin features): add routes below. Examples:
-//   GET    /technicians?status=Pending     technicians waiting for review
-//   POST   /technicians/:id/verify         approve
-//   POST   /technicians/:id/reject         reject with a note
-//   GET    /requests                       all requests
-//   POST   /requests/:id/reassign          move the job to another technician
-//   POST   /requests/:id/cancel            cancel any request
-//   CRUD   /categories, /skills, /zones    manage the catalog
-//   GET    /reports/...                    response times, top technicians
-//
-// Call stored procedures with:
-//   const [results] = await pool.query('CALL ProcedureName(?, ?)', [a, b]);
-//   const rows = results[0];   // first result set
-// ---------------------------------------------------------------------
+// GET /api/admin/dashboard   headline counts + recent admin actions
+router.get('/dashboard', async (req, res) => {
+  const [results] = await pool.query('CALL sp_AdminDashboard()');
+  res.json({ ...results[0][0], recentActions: results[1] });
+});
+
+// GET /api/admin/technicians?status=Pending   (no status = all)
+router.get('/technicians', async (req, res) => {
+  const [results] = await pool.query('CALL sp_ListTechnicians(?)', [req.query.status || null]);
+  res.json(results[0]);
+});
+
+// POST /api/admin/technicians/:id/review   body: { decision: 'Verified' | 'Rejected', note }
+router.post('/technicians/:id/review', async (req, res) => {
+  const { decision, note } = req.body;
+  await pool.query('CALL sp_ReviewTechnician(?, ?, ?, ?)', [req.user.id, req.params.id, decision, note || null]);
+  res.json({ technicianId: Number(req.params.id), decision });
+});
 
 export default router;
