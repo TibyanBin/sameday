@@ -70,4 +70,97 @@ router.get('/reports', async (req, res) => {
   });
 });
 
+
+// ---------------------------------------------------------------------
+// Catalog: categories, skills, zones. The lists come from /api/lookup/*;
+// these routes add, edit and delete.
+// ---------------------------------------------------------------------
+
+// Showing better messages for "still in use" (1451) and "duplicate" (1062) MySQL errors.
+function catalogError(err, res, inUseMessage) {
+  if (err.errno === 1451) return res.status(400).json({ error: inUseMessage });
+  if (err.errno === 1062) return res.status(400).json({ error: 'That name or code already exists.' });
+  throw err;
+}
+
+function categoryProblem(b) {
+  if (!b.name?.trim()) return 'Category name is required.';
+  if (!['Customer', 'Provider'].includes(b.typicalSide)) return 'Typical side must be Customer or Provider.';
+  if (!Array.isArray(b.skillIds) || b.skillIds.length === 0) return 'Choose at least one required skill.';
+  return null;
+}
+
+// Replace a category's required skills (call inside a transaction).
+async function saveRequiredSkills(conn, categoryId, skillIds) {
+  await conn.query('DELETE FROM REQUIRES WHERE CategoryID = ?', [categoryId]);
+  await conn.query('INSERT INTO REQUIRES (CategoryID, SkillID) VALUES ?', [
+    skillIds.map((skillId) => [categoryId, skillId]),
+  ]);
+}
+
+// POST /api/admin/categories   body: { name, description, typicalSide, skillIds: [..] }
+router.post('/categories', async (req, res) => {
+  const b = req.body;
+  const problem = categoryProblem(b);
+  if (problem) return res.status(400).json({ error: problem });
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'INSERT INTO CATEGORY (Name, Description, TypicalSide) VALUES (?, ?, ?)',
+      [b.name.trim(), b.description?.trim() || null, b.typicalSide]
+    );
+    await saveRequiredSkills(conn, result.insertId, b.skillIds);
+    await conn.commit();
+    res.status(201).json({ categoryId: result.insertId });
+  } catch (err) {
+    await conn.rollback();
+    catalogError(err, res, 'Could not save the category.');
+  } finally {
+    conn.release();
+  }
+});
+
+// PUT /api/admin/categories/:id   body: same as POST
+router.put('/categories/:id', async (req, res) => {
+  const b = req.body;
+  const problem = categoryProblem(b);
+  if (problem) return res.status(400).json({ error: problem });
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'UPDATE CATEGORY SET Name = ?, Description = ?, TypicalSide = ? WHERE CategoryID = ?',
+      [b.name.trim(), b.description?.trim() || null, b.typicalSide, req.params.id]
+    );
+    if (result.affectedRows === 0) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Category not found.' });
+    }
+    await saveRequiredSkills(conn, req.params.id, b.skillIds);
+    await conn.commit();
+    res.json({ categoryId: Number(req.params.id) });
+  } catch (err) {
+    await conn.rollback();
+    catalogError(err, res, 'Could not save the category.');
+  } finally {
+    conn.release();
+  }
+});
+
+// DELETE /api/admin/categories/:id   (blocked if any request uses it)
+router.delete('/categories/:id', async (req, res) => {
+  try {
+    const [result] = await pool.query('DELETE FROM CATEGORY WHERE CategoryID = ?', [req.params.id]);
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Category not found.' });
+    res.json({ deleted: true });
+  } catch (err) {
+    catalogError(err, res, "This category is used by existing requests, so it can't be deleted.");
+  }
+});
+
+
+
 export default router;
