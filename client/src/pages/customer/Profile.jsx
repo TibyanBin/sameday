@@ -56,6 +56,66 @@ function DetailsForm({ profile, onSaved }) {
     </form>
   );
 }
+const EMPTY_ADDRESS = { street: '', unit: '', city: '', postalCode: '' };
+
+// Adds a new address, or edits one when `address` is given.
+function AddressForm({ address, onSaved }) {
+  const [fields, setFields] = useState(
+    address
+      ? { street: address.Street, unit: address.Unit || '', city: address.City, postalCode: address.PostalCode }
+      : EMPTY_ADDRESS
+  );
+  const [error, setError] = useState('');
+
+  function set(name) {
+    return (e) => setFields({ ...fields, [name]: e.target.value });
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      if (address) {
+        await api.put(`/customer/addresses/${address.AddressNo}`, fields);
+      } else {
+        await api.post('/customer/addresses', fields);
+        setFields(EMPTY_ADDRESS);
+      }
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="form">
+      <h3>{address ? 'Edit address' : 'Add an address'}</h3>
+      <div className="row">
+        <label>
+          Street
+          <input value={fields.street} onChange={set('street')} maxLength={100} required />
+        </label>
+        <label>
+          Unit (optional)
+          <input value={fields.unit} onChange={set('unit')} maxLength={10} />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          City
+          <input value={fields.city} onChange={set('city')} maxLength={50} required />
+        </label>
+        <label>
+          Postal code
+          <input value={fields.postalCode} onChange={set('postalCode')} maxLength={7} required />
+        </label>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <button type="submit">{address ? 'Save address' : 'Add address'}</button>
+    </form>
+  );
+}
+
 export default function Profile() {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
@@ -95,6 +155,7 @@ export default function Profile() {
             {a.Street}, {a.City}, {a.Province} {a.PostalCode}
           </p>
         ))}
+        <AddressForm onSaved={loadProfile} />
       </section>
     </main>
   );
