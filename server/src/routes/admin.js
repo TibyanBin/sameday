@@ -212,4 +212,48 @@ router.delete('/skills/:id', async (req, res) => {
 
 
 
+// POST /api/admin/zones   body: { zoneCode, region, province }
+router.post('/zones', async (req, res) => {
+  const zoneCode = String(req.body.zoneCode || '').trim().toUpperCase();
+  const region = req.body.region?.trim();
+  const province = String(req.body.province || '').trim().toUpperCase();
+  if (!/^[A-Z]\d[A-Z]$/.test(zoneCode)) {
+    return res.status(400).json({ error: 'Zone code must look like T2N (letter, digit, letter).' });
+  }
+  if (!region) return res.status(400).json({ error: 'Region is required.' });
+  if (!/^[A-Z]{2}$/.test(province)) return res.status(400).json({ error: 'Province must be 2 letters, e.g. AB.' });
+  try {
+    await pool.query('INSERT INTO ZONE (ZoneCode, Region, Province) VALUES (?, ?, ?)', [zoneCode, region, province]);
+    res.status(201).json({ zoneCode });
+  } catch (err) {
+    catalogError(err, res, 'Could not save the zone.');
+  }
+});
+
+// PUT /api/admin/zones/:code   body: { region, province }   (the code itself can't change)
+router.put('/zones/:code', async (req, res) => {
+  const region = req.body.region?.trim();
+  const province = String(req.body.province || '').trim().toUpperCase();
+  if (!region) return res.status(400).json({ error: 'Region is required.' });
+  if (!/^[A-Z]{2}$/.test(province)) return res.status(400).json({ error: 'Province must be 2 letters, e.g. AB.' });
+  const [result] = await pool.query('UPDATE ZONE SET Region = ?, Province = ? WHERE ZoneCode = ?', [
+    region,
+    province,
+    req.params.code,
+  ]);
+  if (result.affectedRows === 0) return res.status(404).json({ error: 'Zone not found.' });
+  res.json({ zoneCode: req.params.code });
+});
+
+// DELETE /api/admin/zones/:code   (blocked while any customer address is in it)
+router.delete('/zones/:code', async (req, res) => {
+  try {
+    const [result] = await pool.query('DELETE FROM ZONE WHERE ZoneCode = ?', [req.params.code]);
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Zone not found.' });
+    res.json({ deleted: true });
+  } catch (err) {
+    catalogError(err, res, "Customers have addresses in this zone, so it can't be deleted.");
+  }
+});
+
 export default router;
