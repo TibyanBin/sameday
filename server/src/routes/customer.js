@@ -20,6 +20,34 @@ router.get('/profile', async (req, res) => {
     addresses: results[2],
   });
 });
+// PUT /api/customer/profile   body: { firstName, lastName, preferredContact, phones }
+router.put('/profile', async (req, res) => {
+  const firstName = String(req.body.firstName ?? '').trim();
+  const lastName = String(req.body.lastName ?? '').trim();
+  const { preferredContact } = req.body;
+  const phones = (Array.isArray(req.body.phones) ? req.body.phones : [])
+    .map((p) => String(p).trim())
+    .filter(Boolean);
+
+  if (!firstName || !lastName) {
+    return res.status(400).json({ error: 'First and last name are required.' });
+  }
+  if (!['Email', 'Phone', 'SMS'].includes(preferredContact)) {
+    return res.status(400).json({ error: 'Choose Email, Phone or SMS.' });
+  }
+  if (phones.some((p) => p.length > 20)) {
+    return res.status(400).json({ error: 'Phone numbers can be at most 20 characters.' });
+  }
+
+  await pool.query('CALL sp_UpdateCustomerProfile(?, ?, ?, ?, ?)', [
+    req.user.id,
+    firstName,
+    lastName,
+    preferredContact,
+    JSON.stringify(phones),
+  ]);
+  res.json({ saved: true });
+});
 // ---------------------------------------------------------------------
 // TODO (customer features): add routes below. Examples:
 //   GET    /addresses             list my saved addresses
