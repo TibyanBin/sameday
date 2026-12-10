@@ -48,6 +48,33 @@ router.put('/profile', async (req, res) => {
   ]);
   res.json({ saved: true });
 });
+// Add (addressNo = null) or edit an address. body: { street, unit, city, postalCode }
+async function saveAddress(req, res, addressNo) {
+  const street = String(req.body.street ?? '').trim();
+  const unit = String(req.body.unit ?? '').trim();
+  const city = String(req.body.city ?? '').trim();
+  const postalCode = String(req.body.postalCode ?? '').trim();
+
+  if (!street || !city || !postalCode) {
+    return res.status(400).json({ error: 'Street, city and postal code are required.' });
+  }
+  if (street.length > 100 || unit.length > 10 || city.length > 50 || postalCode.length > 10) {
+    return res.status(400).json({ error: 'One of the address fields is too long.' });
+  }
+
+  const [results] = await pool.query('CALL sp_SaveAddress(?, ?, ?, ?, ?, ?)', [
+    req.user.id,
+    addressNo,
+    street,
+    unit || null,
+    city,
+    postalCode,
+  ]);
+  res.status(addressNo === null ? 201 : 200).json(results[0][0]);
+}
+
+router.post('/addresses', (req, res) => saveAddress(req, res, null));
+router.put('/addresses/:no', (req, res) => saveAddress(req, res, req.params.no));
 // ---------------------------------------------------------------------
 // TODO (customer features): add routes below. Examples:
 //   GET    /addresses             list my saved addresses
