@@ -473,5 +473,85 @@ BEGIN
 END $$
 
 
+-- Dashboard and reports
+-- Dashboard: headline counts, plus the 5 most recent admin actions.
+DROP PROCEDURE IF EXISTS sp_AdminDashboard $$
+CREATE PROCEDURE sp_AdminDashboard()
+BEGIN
+    SELECT (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Open')      AS OpenRequests,
+           (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Claimed')   AS ActiveJobs,
+           (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Completed') AS CompletedJobs,
+           (SELECT COUNT(*) FROM TECHNICIAN WHERE VerificationStatus = 'Pending') AS PendingTechnicians,
+           (SELECT COUNT(*) FROM TECHNICIAN
+             WHERE VerificationStatus = 'Verified' AND IsAvailable = TRUE)   AS TechniciansOnShift,
+           (SELECT COUNT(*) FROM CUSTOMER)                                   AS Customers,
+           (SELECT ROUND(AVG(Rating), 2) FROM REVIEW)                        AS AvgRating;
 
+    SELECT iv.ActionTime, iv.ActionType, iv.RequestID,
+           CONCAT(ad.FirstName, ' ', ad.LastName) AS AdminName,
+           CONCAT(ft.FirstName, ' ', ft.LastName) AS FromTechnician,
+           CONCAT(tt.FirstName, ' ', tt.LastName) AS ToTechnician
+    FROM INTERVENES iv
+    JOIN USER ad      ON ad.UserID = iv.AdminID
+    LEFT JOIN USER ft ON ft.UserID = iv.FromTechID
+    LEFT JOIN USER tt ON tt.UserID = iv.ToTechID
+    ORDER BY iv.ActionTime DESC
+    LIMIT 5;
+END $$
+
+-- Response time = minutes from request created to job accepted. Overall, then by category.
+DROP PROCEDURE IF EXISTS sp_ReportResponseTimes $$
+CREATE PROCEDURE sp_ReportResponseTimes()
+BEGIN
+    SELECT COUNT(*) AS JobsAccepted,
+           ROUND(AVG(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt)), 1) AS AvgMinutes,
+           MIN(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt))           AS FastestMinutes,
+           MAX(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt))           AS SlowestMinutes
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID;
+
+    SELECT c.Name AS Category,
+           COUNT(*) AS JobsAccepted,
+           ROUND(AVG(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt)), 1) AS AvgMinutes
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    GROUP BY c.CategoryID, c.Name
+    ORDER BY AvgMinutes;
+END $$
+
+-- Verified technicians ranked by average rating, then jobs completed. Shows the top p_Limit.
+DROP PROCEDURE IF EXISTS sp_ReportTopTechnicians $$
+CREATE PROCEDURE sp_ReportTopTechnicians(IN p_Limit INT)
+BEGIN
+    SELECT t.UserID AS TechnicianID,
+           CONCAT(u.FirstName, ' ', u.LastName) AS TechnicianName,
+           COUNT(CASE WHEN sr.Status = 'Completed' THEN j.JobID END) AS JobsCompleted,
+           tr.AvgRating, tr.NumReviews,
+           COALESCE(SUM(p.Amount), 0) AS TotalPaid
+    FROM TECHNICIAN t
+    JOIN USER u                    ON u.UserID = t.UserID
+    LEFT JOIN TECHNICIAN_RATING tr ON tr.TechnicianID = t.UserID
+    LEFT JOIN JOB j                ON j.TechnicianID = t.UserID
+    LEFT JOIN SERVICE_REQUEST sr   ON sr.RequestID = j.RequestID
+    LEFT JOIN PAYMENT p            ON p.JobID = j.JobID
+    WHERE t.VerificationStatus = 'Verified'
+    GROUP BY t.UserID, u.FirstName, u.LastName, tr.AvgRating, tr.NumReviews
+    ORDER BY tr.AvgRating DESC, JobsCompleted DESC
+    LIMIT p_Limit;
+END $$
+
+-- Customer-side vs provider-side faults, and how often they matched the category's typical side.
+DROP PROCEDURE IF EXISTS sp_ReportFaultSides $$
+CREATE PROCEDURE sp_ReportFaultSides()
+BEGIN
+    SELECT j.FaultSide,
+           COUNT(*) AS Jobs,
+           SUM(j.FaultSide = c.TypicalSide) AS MatchedTypicalSide
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    WHERE j.FaultSide IS NOT NULL
+    GROUP BY j.FaultSide;
+END $$
 DELIMITER ;
