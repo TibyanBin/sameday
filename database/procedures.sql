@@ -310,4 +310,35 @@ BEGIN
     ORDER BY FIELD(t.VerificationStatus, 'Pending', 'Verified', 'Rejected'), u.DateJoined;
 END $$
 
+-- Approve or reject a pending technician. Rejections need a reason.
+DROP PROCEDURE IF EXISTS sp_ReviewTechnician $$
+CREATE PROCEDURE sp_ReviewTechnician(IN p_AdminID INT, IN p_TechnicianID INT,
+                                     IN p_Decision VARCHAR(10), IN p_Note VARCHAR(255))
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+
+    SELECT VerificationStatus INTO v_Status FROM TECHNICIAN WHERE UserID = p_TechnicianID;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Technician not found.';
+    END IF;
+    IF v_Status <> 'Pending' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This technician has already been reviewed.';
+    END IF;
+    IF p_Decision IS NULL OR p_Decision NOT IN ('Verified', 'Rejected') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Decision must be Verified or Rejected.';
+    END IF;
+    IF p_Decision = 'Rejected' AND (p_Note IS NULL OR TRIM(p_Note) = '') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Please give a reason for the rejection.';
+    END IF;
+
+    UPDATE TECHNICIAN
+       SET VerificationStatus = p_Decision,
+           AdminID       = p_AdminID,
+           ReviewedOn    = CURDATE(),
+           RejectionNote = IF(p_Decision = 'Rejected', TRIM(p_Note), NULL),
+           IsAvailable   = FALSE
+     WHERE UserID = p_TechnicianID;
+END $$
+
 DELIMITER ;
