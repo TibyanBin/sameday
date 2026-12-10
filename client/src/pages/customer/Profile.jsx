@@ -5,12 +5,17 @@ export default function Profile() {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+    function loadProfile() {
     api
       .get('/customer/profile')
       .then(setProfile)
       .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    loadProfile();
   }, []);
+
 
   if (error) return <p className="page error">{error}</p>;
   if (!profile) return <p className="page">Loading...</p>;
