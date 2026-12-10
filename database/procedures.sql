@@ -386,6 +386,61 @@ BEGIN
     ORDER BY t.IsAvailable DESC, tr.AvgRating DESC;
 END $$
 
+-- Move a claimed request's job to another eligible technician and log it in INTERVENES.
+DROP PROCEDURE IF EXISTS sp_ReassignRequest $$
+CREATE PROCEDURE sp_ReassignRequest(IN p_AdminID INT, IN p_RequestID INT, IN p_NewTechID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+    DECLARE v_JobID INT;
+    DECLARE v_OldTechID INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT Status INTO v_Status FROM SERVICE_REQUEST WHERE RequestID = p_RequestID FOR UPDATE;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status <> 'Claimed' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only claimed requests can be reassigned.';
+    END IF;
+
+    SELECT JobID, TechnicianID INTO v_JobID, v_OldTechID FROM JOB WHERE RequestID = p_RequestID;
+
+    IF v_OldTechID = p_NewTechID THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The request is already assigned to this technician.';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM SERVICE_REQUEST sr
+        JOIN ADDRESS a    ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+        JOIN TECHNICIAN t ON t.UserID = p_NewTechID AND t.VerificationStatus = 'Verified'
+        WHERE sr.RequestID = p_RequestID
+          AND (a.ZoneCode = t.CurrentZone
+               OR a.ZoneCode IN (SELECT ZoneCode FROM SERVES WHERE TechnicianID = p_NewTechID))
+          AND NOT EXISTS (
+              SELECT 1 FROM REQUIRES r
+              WHERE r.CategoryID = sr.CategoryID
+                AND r.SkillID NOT IN (SELECT SkillID FROM HAS_SKILL WHERE TechnicianID = p_NewTechID)
+          )
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'That technician is not verified for this zone and category.';
+    END IF;
+
+    UPDATE JOB SET TechnicianID = p_NewTechID WHERE JobID = v_JobID;
+
+    INSERT INTO INTERVENES (AdminID, RequestID, ActionType, FromTechID, ToTechID)
+    VALUES (p_AdminID, p_RequestID, 'Reassign', v_OldTechID, p_NewTechID);
+
+    COMMIT;
+END $$
+
 
 
 DELIMITER ;
