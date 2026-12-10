@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import PageTitle from './components/PageTitle.jsx';
 
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
@@ -44,10 +45,38 @@ export default function App() {
 
         {/* Technician */}
         <Route element={<ProtectedRoute roles={['technician']} />}>
-          <Route path="/technician" element={<JobFeed />} />
-          <Route path="/technician/jobs" element={<MyJobs />} />
-          <Route path="/technician/jobs/:id" element={<JobDetail />} />
-          <Route path="/technician/profile" element={<TechProfile />} />
+          <Route
+            path="/technician"
+            element={
+              <PageTitle title="Job feed">
+                <JobFeed />
+              </PageTitle>
+            }
+          />
+          <Route
+            path="/technician/jobs"
+            element={
+              <PageTitle title="My jobs">
+                <MyJobs />
+              </PageTitle>
+            }
+          />
+          <Route
+            path="/technician/jobs/:id"
+            element={
+              <PageTitle title="Job details">
+                <JobDetail />
+              </PageTitle>
+            }
+          />
+          <Route
+            path="/technician/profile"
+            element={
+              <PageTitle title="Profile">
+                <TechProfile />
+              </PageTitle>
+            }
+          />
         </Route>
 
         {/* Administrator */}
