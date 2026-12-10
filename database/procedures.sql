@@ -362,4 +362,30 @@ BEGIN
     ORDER BY FIELD(sr.Status, 'Open', 'Claimed', 'Completed', 'Cancelled'), sr.CreatedAt DESC;
 END $$
 
+-- Verified technicians who could take this request: right zone, all required skills, not the current tech.
+DROP PROCEDURE IF EXISTS sp_ListEligibleTechnicians $$
+CREATE PROCEDURE sp_ListEligibleTechnicians(IN p_RequestID INT)
+BEGIN
+    SELECT t.UserID AS TechnicianID, CONCAT(u.FirstName, ' ', u.LastName) AS TechnicianName,
+           t.IsAvailable, tr.AvgRating
+    FROM SERVICE_REQUEST sr
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN TECHNICIAN t ON t.VerificationStatus = 'Verified'
+    JOIN USER u      ON u.UserID = t.UserID
+    LEFT JOIN TECHNICIAN_RATING tr ON tr.TechnicianID = t.UserID
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    WHERE sr.RequestID = p_RequestID
+      AND (j.TechnicianID IS NULL OR t.UserID <> j.TechnicianID)
+      AND (a.ZoneCode = t.CurrentZone
+           OR a.ZoneCode IN (SELECT ZoneCode FROM SERVES WHERE TechnicianID = t.UserID))
+      AND NOT EXISTS (
+          SELECT 1 FROM REQUIRES r
+          WHERE r.CategoryID = sr.CategoryID
+            AND r.SkillID NOT IN (SELECT SkillID FROM HAS_SKILL WHERE TechnicianID = t.UserID)
+      )
+    ORDER BY t.IsAvailable DESC, tr.AvgRating DESC;
+END $$
+
+
+
 DELIMITER ;
