@@ -162,5 +162,54 @@ router.delete('/categories/:id', async (req, res) => {
 });
 
 
+// POST /api/admin/skills   body: { skillName, description }
+router.post('/skills', async (req, res) => {
+  const { skillName, description } = req.body;
+  if (!skillName?.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  try {
+    const [result] = await pool.query('INSERT INTO SKILL (SkillName, Description) VALUES (?, ?)', [
+      skillName.trim(),
+      description?.trim() || null,
+    ]);
+    res.status(201).json({ skillId: result.insertId });
+  } catch (err) {
+    catalogError(err, res, 'Could not save the skill.');
+  }
+});
+
+// PUT /api/admin/skills/:id   body: { skillName, description }
+router.put('/skills/:id', async (req, res) => {
+  const { skillName, description } = req.body;
+  if (!skillName?.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  try {
+    const [result] = await pool.query('UPDATE SKILL SET SkillName = ?, Description = ? WHERE SkillID = ?', [
+      skillName.trim(),
+      description?.trim() || null,
+      req.params.id,
+    ]);
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Skill not found.' });
+    res.json({ skillId: Number(req.params.id) });
+  } catch (err) {
+    catalogError(err, res, 'Could not save the skill.');
+  }
+});
+
+// DELETE /api/admin/skills/:id   (blocked while any category requires it)
+router.delete('/skills/:id', async (req, res) => {
+  const [usedBy] = await pool.query(
+    `SELECT c.Name FROM REQUIRES r JOIN CATEGORY c ON c.CategoryID = r.CategoryID
+      WHERE r.SkillID = ?`,
+    [req.params.id]
+  );
+  if (usedBy.length > 0) {
+    const names = usedBy.map((row) => row.Name).join(', ');
+    return res.status(400).json({ error: `Required by: ${names}. Remove it from those categories first.` });
+  }
+  const [result] = await pool.query('DELETE FROM SKILL WHERE SkillID = ?', [req.params.id]);
+  if (result.affectedRows === 0) return res.status(404).json({ error: 'Skill not found.' });
+  res.json({ deleted: true });
+});
+
+
 
 export default router;
