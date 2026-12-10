@@ -441,6 +441,37 @@ BEGIN
     COMMIT;
 END $$
 
+-- Cancel any open or claimed request and log it in INTERVENES.
+DROP PROCEDURE IF EXISTS sp_AdminCancelRequest $$
+CREATE PROCEDURE sp_AdminCancelRequest(IN p_AdminID INT, IN p_RequestID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT Status INTO v_Status FROM SERVICE_REQUEST WHERE RequestID = p_RequestID FOR UPDATE;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status IN ('Completed', 'Cancelled') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request is already finished.';
+    END IF;
+
+    UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = p_RequestID;
+
+    INSERT INTO INTERVENES (AdminID, RequestID, ActionType)
+    VALUES (p_AdminID, p_RequestID, 'Cancel');
+
+    COMMIT;
+END $$
+
 
 
 DELIMITER ;
