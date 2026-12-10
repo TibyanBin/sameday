@@ -341,4 +341,25 @@ BEGIN
      WHERE UserID = p_TechnicianID;
 END $$
 
+-- All requests (optionally by status) with customer, category, zone, technician and latest update.
+DROP PROCEDURE IF EXISTS sp_ListRequests $$
+CREATE PROCEDURE sp_ListRequests(IN p_Status VARCHAR(10))
+BEGIN
+    SELECT sr.RequestID, sr.Status, sr.CreatedAt, sr.PreferredTime, sr.Priority, sr.Description,
+           c.Name AS Category, a.ZoneCode, a.City,
+           CONCAT(cu.FirstName, ' ', cu.LastName) AS CustomerName,
+           j.JobID, j.TechnicianID,
+           CONCAT(tu.FirstName, ' ', tu.LastName) AS TechnicianName,
+           (SELECT su.UpdateStatus FROM STATUS_UPDATE su
+             WHERE su.JobID = j.JobID ORDER BY su.UpdateNo DESC LIMIT 1) AS LatestUpdate
+    FROM SERVICE_REQUEST sr
+    JOIN CATEGORY c  ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN USER cu     ON cu.UserID = sr.CustomerID
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    LEFT JOIN USER tu ON tu.UserID = j.TechnicianID
+    WHERE p_Status IS NULL OR sr.Status = p_Status
+    ORDER BY FIELD(sr.Status, 'Open', 'Claimed', 'Completed', 'Cancelled'), sr.CreatedAt DESC;
+END $$
+
 DELIMITER ;
