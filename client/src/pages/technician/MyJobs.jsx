@@ -28,6 +28,7 @@ export default function MyJobs() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState('Active');
 
   useEffect(() => {
     api
@@ -39,41 +40,41 @@ export default function MyJobs() {
 
   const active = jobs.filter((j) => j.Status === 'Claimed');
   const past = jobs.filter((j) => j.Status !== 'Claimed');
+  const tabs = { Active: active, Past: past, All: jobs };
+  const shown = tabs[tab];
 
   return (
     <main className="page">
       <h1>My jobs</h1>
 
+      <div className="button-group">
+        {Object.keys(tabs).map((name) => (
+          <button key={name} className={tab === name ? '' : 'secondary'} onClick={() => setTab(name)}>
+            {name} ({tabs[name].length})
+          </button>
+        ))}
+      </div>
+
       {loading && <p>Loading...</p>}
       {error && <p className="error">{error}</p>}
 
-      {!loading && !error && (
-        <>
-          <h2>Active</h2>
-          {active.length === 0 ? (
-            <p className="muted">
+      {!loading && !error && shown.length === 0 && (
+        <p className="muted">
+          {tab === 'Past' ? (
+            'No past jobs yet.'
+          ) : (
+            <>
               No active jobs. Check the <Link to="/technician">job feed</Link> for open requests.
-            </p>
-          ) : (
-            <div className="card-list">
-              {active.map((job) => (
-                <JobCard key={job.JobID} job={job} />
-              ))}
-            </div>
+            </>
           )}
-
-          <h2>Past</h2>
-          {past.length === 0 ? (
-            <p className="muted">No past jobs yet.</p>
-          ) : (
-            <div className="card-list">
-              {past.map((job) => (
-                <JobCard key={job.JobID} job={job} />
-              ))}
-            </div>
-          )}
-        </>
+        </p>
       )}
+
+      <div className="card-list">
+        {shown.map((job) => (
+          <JobCard key={job.JobID} job={job} />
+        ))}
+      </div>
     </main>
   );
 }
