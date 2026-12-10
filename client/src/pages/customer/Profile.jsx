@@ -18,6 +18,16 @@ export default function Profile() {
   return (
     <main className="page">
       <h1>My profile</h1>
+
+      <section className="card">
+        <h2>Contact details</h2>
+        <p>
+          Name: {profile.FirstName} {profile.LastName}
+        </p>
+        <p>Email: {profile.Email}</p>
+        <p>Phone: {profile.phones.join(', ')}</p>
+        <p>Preferred contact: {profile.PreferredContact}</p>
+      </section>
     </main>
   );
 }
