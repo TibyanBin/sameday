@@ -32,4 +32,29 @@ router.post('/technicians/:id/review', async (req, res) => {
   res.json({ technicianId: Number(req.params.id), decision });
 });
 
+
+// GET /api/admin/requests?status=Claimed   (no status = all)
+router.get('/requests', async (req, res) => {
+  const [results] = await pool.query('CALL sp_ListRequests(?)', [req.query.status || null]);
+  res.json(results[0]);
+});
+
+// GET /api/admin/requests/:id/eligible-technicians   for the reassign dropdown
+router.get('/requests/:id/eligible-technicians', async (req, res) => {
+  const [results] = await pool.query('CALL sp_ListEligibleTechnicians(?)', [req.params.id]);
+  res.json(results[0]);
+});
+
+// POST /api/admin/requests/:id/reassign   body: { technicianId }
+router.post('/requests/:id/reassign', async (req, res) => {
+  await pool.query('CALL sp_ReassignRequest(?, ?, ?)', [req.user.id, req.params.id, req.body.technicianId]);
+  res.json({ requestId: Number(req.params.id), technicianId: req.body.technicianId });
+});
+
+// POST /api/admin/requests/:id/cancel
+router.post('/requests/:id/cancel', async (req, res) => {
+  await pool.query('CALL sp_AdminCancelRequest(?, ?)', [req.user.id, req.params.id]);
+  res.json({ requestId: Number(req.params.id), status: 'Cancelled' });
+});
+
 export default router;
