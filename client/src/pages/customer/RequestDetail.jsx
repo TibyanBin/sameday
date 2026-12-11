@@ -99,6 +99,14 @@ export default function RequestDetail() {
     loadRequest();
   }, [id]);
 
+  // While the request is still active, check for technician updates every 30 seconds
+  const active = request?.Status === 'Open' || request?.Status === 'Claimed';
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(loadRequest, 30000);
+    return () => clearInterval(timer);
+  }, [id, active]);
+
   async function cancel() {
     if (!window.confirm('Cancel this request?')) return;
     setCancelError('');
