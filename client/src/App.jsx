@@ -16,6 +16,7 @@ import JobFeed from './pages/technician/JobFeed.jsx';
 import MyJobs from './pages/technician/MyJobs.jsx';
 import JobDetail from './pages/technician/JobDetail.jsx';
 import TechProfile from './pages/technician/TechProfile.jsx';
+import TechHelp from './pages/technician/TechHelp.jsx';
 
 import AdminDashboard from './pages/admin/AdminDashboard.jsx';
 import PendingTechs from './pages/admin/PendingTechs.jsx';
@@ -74,6 +75,14 @@ export default function App() {
             element={
               <PageTitle title="Profile">
                 <TechProfile />
+              </PageTitle>
+            }
+          />
+          <Route
+            path="/technician/help"
+            element={
+              <PageTitle title="Help">
+                <TechHelp />
               </PageTitle>
             }
           />
