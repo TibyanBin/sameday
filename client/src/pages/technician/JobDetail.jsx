@@ -160,6 +160,13 @@ export default function JobDetail() {
         </h1>
         <StatusBadge status={job.Status} />
       </div>
+      {job.Status === 'Cancelled' && (
+        <p className="muted">
+          {job.cancelledByAdmin
+            ? 'A SameDay administrator cancelled this request. No further work is needed.'
+            : 'The customer cancelled this request. No further work is needed.'}
+        </p>
+      )}
 
       <div className="detail-grid">
         <section className="card">

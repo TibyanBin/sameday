@@ -126,11 +126,21 @@ router.post('/requests', async (req, res) => {
   res.status(201).json(results[0][0]);
 });
 
+// True if an administrator cancelled this request (logged in INTERVENES).
+async function cancelledByAdmin(requestId) {
+  const [rows] = await pool.query("SELECT 1 FROM INTERVENES WHERE RequestID = ? AND ActionType = 'Cancel' LIMIT 1", [
+    requestId,
+  ]);
+  return rows.length > 0;
+}
+
 // GET /api/customer/requests/:id   one request with job, updates and technician
 router.get('/requests/:id', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetMyRequestDetail(?, ?)', [req.user.id, req.params.id]);
+  const request = results[0][0];
   res.json({
-    ...results[0][0],
+    ...request,
+    cancelledByAdmin: request?.Status === 'Cancelled' && (await cancelledByAdmin(request.RequestID)),
     updates: results[1],
     skills: results[2].map((row) => row.SkillName),
   });

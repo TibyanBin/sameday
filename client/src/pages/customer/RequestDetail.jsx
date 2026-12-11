@@ -131,6 +131,13 @@ export default function RequestDetail() {
         </h1>
         <StatusBadge status={request.Status} />
       </div>
+      {request.Status === 'Cancelled' && (
+        <p className="muted">
+          {request.cancelledByAdmin
+            ? 'This request was cancelled by a SameDay administrator.'
+            : 'You cancelled this request.'}
+        </p>
+      )}
       {state?.notified !== undefined && request.Status === 'Open' && (
         <p className="success">
           Request submitted. Technicians notified: {state.notified}
