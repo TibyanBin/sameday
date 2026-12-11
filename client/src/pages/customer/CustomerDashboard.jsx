@@ -39,11 +39,18 @@ export default function CustomerDashboard() {
   const [requests, setRequests] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  function loadRequests() {
     api
       .get('/customer/requests')
       .then(setRequests)
       .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    loadRequests();
+    // Check for technician updates every 30 seconds
+    const timer = setInterval(loadRequests, 30000);
+    return () => clearInterval(timer);
   }, []);
 
   if (error) return <p className="page error">{error}</p>;
