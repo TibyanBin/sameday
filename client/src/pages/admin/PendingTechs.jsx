@@ -137,7 +137,14 @@ export default function PendingTechs() {
                   <button onClick={() => review(t, 'Rejected')} disabled={busy}>
                     Confirm rejection
                   </button>
-                  <button className="secondary" onClick={() => setRejectingId(null)} disabled={busy}>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setRejectingId(null);
+                      setError('');
+                    }}
+                    disabled={busy}
+                  >
                     Cancel
                   </button>
                 </div>
