@@ -194,14 +194,6 @@ CREATE TABLE SERVICE_REQUEST (
     CHECK (Priority IN ('Low', 'Medium', 'High'))
 );
 
--- Multivalued attribute: photos (stored as file paths, not the images)
-CREATE TABLE REQUEST_PHOTO (
-    RequestID  INT          NOT NULL,
-    Photo      VARCHAR(255) NOT NULL,
-    PRIMARY KEY (RequestID, Photo),
-    FOREIGN KEY (RequestID) REFERENCES SERVICE_REQUEST(RequestID) ON DELETE CASCADE
-);
-
 -- Which technicians were notified about which request, and when
 CREATE TABLE NOTIFIED (
     RequestID     INT      NOT NULL,

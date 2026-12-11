@@ -45,7 +45,7 @@ async function cancelledByAdmin(requestId) {
   return rows.length > 0;
 }
 
-// GET /api/technician/jobs/:jobId   one of my jobs with its status updates and photos
+// GET /api/technician/jobs/:jobId   one of my jobs with its status updates
 router.get('/jobs/:jobId', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetJobDetail(?, ?)', [req.user.id, req.params.jobId]);
   const job = results[0][0];
@@ -53,7 +53,6 @@ router.get('/jobs/:jobId', async (req, res) => {
     ...job,
     cancelledByAdmin: job?.Status === 'Cancelled' && (await cancelledByAdmin(job.RequestID)),
     updates: results[1],
-    photos: results[2].map((row) => row.Photo),
   });
 });
 

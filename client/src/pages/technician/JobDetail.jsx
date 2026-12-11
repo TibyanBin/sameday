@@ -180,16 +180,6 @@ export default function JobDetail() {
           <p>Accepted: {formatDate(job.AcceptedAt)}</p>
           <p>Fault is usually on the {job.TypicalSide.toLowerCase()} side</p>
           <FaultSide job={job} onSaved={loadJob} />
-          {job.photos.length > 0 && (
-            <>
-              <h3>Photos</h3>
-              <ul>
-                {job.photos.map((photo) => (
-                  <li key={photo}>{photo}</li>
-                ))}
-              </ul>
-            </>
-          )}
         </section>
 
         <section className="card">

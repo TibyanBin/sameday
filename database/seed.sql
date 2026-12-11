@@ -225,12 +225,6 @@ INSERT INTO SERVICE_REQUEST (RequestID, Status, CreatedAt, Description, Preferre
 (6, 'Open', '2026-11-15 11:20:00', 'Wi-Fi drops upstairs (duplicate request)',           '2026-11-16 18:00:00', 'Low',    3, 2, 1),
 (7, 'Open', '2026-11-15 18:05:00', 'Need ethernet run to the home office',               '2026-11-16 09:00:00', 'Medium', 6, 1, 3);
 
-INSERT INTO REQUEST_PHOTO (RequestID, Photo) VALUES
-(3, 'uploads/requests/3/fibre_box_front.jpg'),
-(3, 'uploads/requests/3/fibre_box_cable.jpg'),
-(4, 'uploads/requests/4/router_lights.jpg'),
-(7, 'uploads/requests/7/office_wall.jpg');
-
 -- Technicians who matched each request (zone + all required skills + verified)
 INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt) VALUES
 (1, 8, '2026-10-20 12:58:05'),

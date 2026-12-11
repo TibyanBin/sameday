@@ -426,8 +426,8 @@ BEGIN
     ORDER BY sr.Status = 'Claimed' DESC, j.AcceptedAt DESC;
 END $$
 
--- One job for the technician who has it. Returns three result sets:
--- the job with its request, customer and address; the status updates; the photos.
+-- One job for the technician who has it. Returns two result sets:
+-- the job with its request, customer and address; and the status updates.
 DROP PROCEDURE IF EXISTS sp_GetJobDetail $$
 CREATE PROCEDURE sp_GetJobDetail(IN p_TechnicianID INT, IN p_JobID INT)
 BEGIN
@@ -454,11 +454,6 @@ BEGIN
     FROM STATUS_UPDATE
     WHERE JobID = p_JobID
     ORDER BY UpdateNo;
-
-    SELECT p.Photo
-    FROM REQUEST_PHOTO p
-    JOIN JOB j ON j.RequestID = p.RequestID
-    WHERE j.JobID = p_JobID;
 END $$
 
 -- Post the next status update on one of my jobs. Updates can't go backwards
