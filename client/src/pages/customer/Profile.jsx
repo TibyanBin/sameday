@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+
 function DetailsForm({ profile, onSaved }) {
   const [firstName, setFirstName] = useState(profile.FirstName);
   const [lastName, setLastName] = useState(profile.LastName);
@@ -56,10 +57,11 @@ function DetailsForm({ profile, onSaved }) {
     </form>
   );
 }
+
 const EMPTY_ADDRESS = { street: '', unit: '', city: '', postalCode: '' };
 
 // Adds a new address, or edits one when `address` is given.
-function AddressForm({ address, onSaved }) {
+function AddressForm({ address, onSaved, onCancel }) {
   const [fields, setFields] = useState(
     address
       ? { street: address.Street, unit: address.Unit || '', city: address.City, postalCode: address.PostalCode }
@@ -112,6 +114,11 @@ function AddressForm({ address, onSaved }) {
       </div>
       {error && <p className="error">{error}</p>}
       <button type="submit">{address ? 'Save address' : 'Add address'}</button>
+      {address && (
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
     </form>
   );
 }
@@ -119,8 +126,9 @@ function AddressForm({ address, onSaved }) {
 export default function Profile() {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(null);
 
-    function loadProfile() {
+  function loadProfile() {
     api
       .get('/customer/profile')
       .then(setProfile)
@@ -131,14 +139,12 @@ export default function Profile() {
     loadProfile();
   }, []);
 
-
   if (error) return <p className="page error">{error}</p>;
   if (!profile) return <p className="page">Loading...</p>;
 
   return (
     <main className="page">
       <h1>My profile</h1>
-
 
       <section className="card">
         <h2>Contact details</h2>
@@ -150,12 +156,29 @@ export default function Profile() {
         <h2>Saved addresses</h2>
         {profile.addresses.length === 0 && <p className="muted">No addresses yet.</p>}
         {profile.addresses.map((a) => (
-          <p key={a.AddressNo}>
-            {a.Unit && `${a.Unit} - `}
-            {a.Street}, {a.City}, {a.Province} {a.PostalCode}
-          </p>
+          <div key={a.AddressNo} className="review">
+            <p>
+              {a.Unit && `${a.Unit} - `}
+              {a.Street}, {a.City}, {a.Province} {a.PostalCode}
+            </p>
+            {a.InUse ? (
+              <p className="muted">Used by a request, so it can't be changed.</p>
+            ) : (
+              <button type="button" className="secondary" onClick={() => setEditing(a)}>
+                Edit
+              </button>
+            )}
+          </div>
         ))}
-        <AddressForm onSaved={loadProfile} />
+        <AddressForm
+          key={editing ? editing.AddressNo : 'new'}
+          address={editing}
+          onSaved={() => {
+            setEditing(null);
+            loadProfile();
+          }}
+          onCancel={() => setEditing(null)}
+        />
       </section>
     </main>
   );
