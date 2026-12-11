@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
+import { formatDay } from '../../utils/format.js';
 
 const FILTERS = ['Pending', 'Verified', 'Rejected', 'All'];
-
-// Dates without a time (e.g. "Nov 13, 2026")
-function formatDay(value) {
-  return value ? new Date(value).toLocaleDateString([], { dateStyle: 'medium' }) : '';
-}
 
 export default function PendingTechs() {
   const [filter, setFilter] = useState('Pending');

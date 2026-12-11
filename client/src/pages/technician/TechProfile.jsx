@@ -2,14 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import StatusBadge from "../../components/StatusBadge.jsx";
-import { formatDate } from "../../utils/format.js";
+import { formatDate, formatDay } from "../../utils/format.js";
 import { DetailsForm, SkillsForm, ZonesForm } from "./ProfileForms.jsx";
-
-function formatDay(value) {
-  return value
-    ? new Date(value).toLocaleDateString([], { dateStyle: "medium" })
-    : "";
-}
 
 function AvailabilityForm({ profile, zones, onSaved }) {
   const [isAvailable, setIsAvailable] = useState(Boolean(profile.IsAvailable));
