@@ -366,6 +366,9 @@ BEGIN
     IF v_Status IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
     END IF;
+    IF v_Status = 'Cancelled' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request was cancelled by the customer.';
+    END IF;
     IF v_Status <> 'Open' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request has already been claimed.';
     END IF;

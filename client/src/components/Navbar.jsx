@@ -12,6 +12,7 @@ const LINKS = {
     { to: '/technician', label: 'Job feed', end: true },
     { to: '/technician/jobs', label: 'My jobs' },
     { to: '/technician/profile', label: 'Profile' },
+    { to: '/technician/help', label: 'Help' },
   ],
   admin: [
     { to: '/admin', label: 'Dashboard', end: true },

@@ -11,12 +11,15 @@ export default function JobFeed() {
   const [error, setError] = useState('');
   const [claimed, setClaimed] = useState(null);
   const [claimingId, setClaimingId] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(null);
 
   function loadFeed() {
     return Promise.all([api.get('/technician'), api.get('/technician/feed')])
       .then(([me, feed]) => {
         setTech(me);
         setRequests(feed);
+        setUpdatedAt(new Date());
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -24,9 +27,19 @@ export default function JobFeed() {
 
   useEffect(() => {
     loadFeed();
+    // Check for new requests every 30 seconds
+    const timer = setInterval(loadFeed, 30000);
+    return () => clearInterval(timer);
   }, []);
 
+  function handleRefresh() {
+    setError('');
+    setRefreshing(true);
+    loadFeed().finally(() => setRefreshing(false));
+  }
+
   async function handleClaim(requestId) {
+    if (!window.confirm(`Claim request #${requestId}? You will be responsible for completing it.`)) return;
     setError('');
     setClaimed(null);
     setClaimingId(requestId);
@@ -41,7 +54,9 @@ export default function JobFeed() {
   }
 
   let emptyMessage = 'No open requests match your zones and skills right now.';
-  if (tech && tech.VerificationStatus !== 'Verified') {
+  if (tech && tech.VerificationStatus === 'Rejected') {
+    emptyMessage = 'Your application was not approved. Contact an administrator if you think this is a mistake.';
+  } else if (tech && tech.VerificationStatus !== 'Verified') {
     emptyMessage = 'Your account has to be verified before you can see jobs.';
   } else if (tech && !tech.IsAvailable) {
     emptyMessage = 'You are off shift. Go on shift from your profile to see jobs.';
@@ -49,8 +64,16 @@ export default function JobFeed() {
 
   return (
     <main className="page">
-      <h1>Job feed</h1>
-      <p className="muted">Open requests in your zones that match your skills.</p>
+      <div className="card-header">
+        <h1>Job feed</h1>
+        <button className="secondary" onClick={handleRefresh} disabled={refreshing}>
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
+      <p className="muted">
+        Open requests in your zones that match your skills.
+        {updatedAt && ` Updated ${updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
+      </p>
 
       {loading && <p>Loading...</p>}
       {error && <p className="error">{error}</p>}
