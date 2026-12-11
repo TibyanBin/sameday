@@ -51,8 +51,9 @@ export default function CustomerHelp() {
         <section className="card">
           <h2>Paying and reviewing</h2>
           <p>
-            Once the job is completed you can record your payment and leave a rating from 1 to 5 stars. Each job can
-            only be paid for and reviewed once. Your rating helps other customers and shows on the technician's profile.
+            When the technician completes the job they enter the amount they are charging. You then pay that amount
+            using the method of your choice and can leave a rating from 1 to 5 stars. Each job can only be paid for and
+            reviewed once. Your rating helps other customers and shows on the technician's profile.
           </p>
         </section>
 
