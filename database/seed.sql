@@ -299,3 +299,14 @@ UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = 6;
 
 INSERT INTO INTERVENES (AdminID, RequestID, ActionType, ActionTime) VALUES
 (2, 6, 'Cancel', '2026-11-15 12:00:00');
+
+
+-- ---------------------------------------------------------------------
+-- An open request for Emily, so the demo has an active request
+-- ---------------------------------------------------------------------
+INSERT INTO SERVICE_REQUEST (CreatedAt, Description, PreferredTime, Priority, CustomerID, AddressNo, CategoryID)
+VALUES ('2026-11-16 08:30:00', 'Wi-Fi keeps dropping in the bedroom', '2026-11-16 14:00:00', 'Medium', 3, 1, 1);
+
+-- Jordan matches the zone and skill, so he is notified
+INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt)
+VALUES (LAST_INSERT_ID(), 7, '2026-11-16 08:30:05');
