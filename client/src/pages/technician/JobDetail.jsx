@@ -19,6 +19,10 @@ function StatusForm({ job, onPosted }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (status === 'Completed' && !job.FaultSide) {
+      setError('Record the fault side before completing the job.');
+      return;
+    }
     if (status === 'Completed' && !window.confirm('Mark this job as completed? This cannot be undone.')) return;
     setError('');
     setSaving(true);
