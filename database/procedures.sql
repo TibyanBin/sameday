@@ -113,6 +113,20 @@ BEGIN
     SELECT v_No AS AddressNo;
 END $$
 
+-- Remove one of my addresses, unless a request refers to it.
+DROP PROCEDURE IF EXISTS sp_DeleteAddress $$
+CREATE PROCEDURE sp_DeleteAddress(IN p_CustomerID INT, IN p_AddressNo INT)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Address not found.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM SERVICE_REQUEST WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This address is used by a request and can''t be removed.';
+    END IF;
+
+    DELETE FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo;
+END $$
+
 -- ===================== TECHNICIAN =====================
 
 -- Open requests a technician can take: the request's zone is one they serve
