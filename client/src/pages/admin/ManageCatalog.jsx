@@ -22,7 +22,7 @@ export default function ManageCatalog() {
       </div>
 
       {tab === 'Categories' && <CategorySection />}
-      {tab === 'Skills' && <p className="muted">Coming next.</p>}
+      {tab === 'Skills' && <SkillSection />}
       {tab === 'Zones' && <p className="muted">Coming next.</p>}
     </main> 
   );
@@ -226,6 +226,149 @@ function CategorySection() {
           <div className="button-group">
             <button onClick={save} disabled={busy}>
               {editingId ? 'Save changes' : 'Add category'}
+            </button>
+            {editingId && (
+              <button className="secondary" onClick={resetForm} disabled={busy}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+
+// ---------------------------------------------------------------------
+// Skills
+// ---------------------------------------------------------------------
+
+const EMPTY_SKILL = { skillName: '', description: '' };
+
+function SkillSection() {
+  const [skills, setSkills] = useState([]);
+  const [form, setForm] = useState(EMPTY_SKILL);
+  const [editingId, setEditingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function load() {
+    return api.get('/lookup/skills')
+      .then(setSkills)
+      .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function startEdit(s) {
+    setError('');
+    setMessage('');
+    setDeletingId(null);
+    setEditingId(s.SkillID);
+    setForm({ skillName: s.SkillName, description: s.Description || '' });
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setForm(EMPTY_SKILL);
+  }
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      if (editingId) {
+        await api.put(`/admin/skills/${editingId}`, form);
+        setMessage(`Saved "${form.skillName}".`);
+      } else {
+        await api.post('/admin/skills', form);
+        setMessage(`Added "${form.skillName}".`);
+      }
+      resetForm();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  }
+
+  async function remove(s) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await api.delete(`/admin/skills/${s.SkillID}`);
+      setMessage(`Deleted "${s.SkillName}".`);
+      if (editingId === s.SkillID) resetForm();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+    setDeletingId(null);
+    setBusy(false);
+  }
+
+  return (
+    <>
+      {message && <p className="success">{message}</p>}
+      {error && <p className="error">{error}</p>}
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2>Skills</h2>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Skill</th>
+              <th>Description</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {skills.map((s) => (
+              <tr key={s.SkillID}>
+                <td>
+                  <strong>{s.SkillName}</strong>
+                </td>
+                <td className="muted">{s.Description}</td>
+                <td>
+                  <RowActions
+                    confirming={deletingId === s.SkillID}
+                    busy={busy}
+                    onEdit={() => startEdit(s)}
+                    onDelete={() => setDeletingId(s.SkillID)}
+                    onConfirm={() => remove(s)}
+                    onCancel={() => setDeletingId(null)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2>{editingId ? 'Edit skill' : 'Add a skill'}</h2>
+        <div className="form">
+          <label>
+            Skill name
+            <input value={form.skillName} onChange={(e) => update('skillName', e.target.value)} />
+          </label>
+          <label>
+            Description
+            <input value={form.description} onChange={(e) => update('description', e.target.value)} />
+          </label>
+          <div className="button-group">
+            <button onClick={save} disabled={busy}>
+              {editingId ? 'Save changes' : 'Add skill'}
             </button>
             {editingId && (
               <button className="secondary" onClick={resetForm} disabled={busy}>
