@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 
+const EMPTY_ADDRESS = { street: '', unit: '', city: '', postalCode: '' };
+
 function DetailsForm({ profile, onSaved }) {
   const [firstName, setFirstName] = useState(profile.FirstName);
   const [lastName, setLastName] = useState(profile.LastName);
@@ -57,8 +59,6 @@ function DetailsForm({ profile, onSaved }) {
     </form>
   );
 }
-
-const EMPTY_ADDRESS = { street: '', unit: '', city: '', postalCode: '' };
 
 // Adds a new address, or edits one when `address` is given.
 function AddressForm({ address, onSaved, onCancel }) {
@@ -125,30 +125,43 @@ function AddressForm({ address, onSaved, onCancel }) {
 
 export default function Profile() {
   const [profile, setProfile] = useState(null);
-  const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [addressError, setAddressError] = useState('');
 
   function loadProfile() {
     api
       .get('/customer/profile')
       .then(setProfile)
-      .catch((err) => setError(err.message));
+      .catch((err) => setLoadError(err.message));
   }
 
   useEffect(() => {
     loadProfile();
   }, []);
 
-  if (error) return <p className="page error">{error}</p>;
+  async function remove(address) {
+    if (!window.confirm(`Remove ${address.Street}?`)) return;
+    setAddressError('');
+    try {
+      await api.delete(`/customer/addresses/${address.AddressNo}`);
+      setEditing(null);
+      loadProfile();
+    } catch (err) {
+      setAddressError(err.message);
+    }
+  }
+
+  if (loadError) return <p className="page error">{loadError}</p>;
   if (!profile) return <p className="page">Loading...</p>;
 
   return (
     <main className="page">
       <h1>My profile</h1>
+      <p className="muted">{profile.Email}</p>
 
       <section className="card">
         <h2>Contact details</h2>
-        <p>Email: {profile.Email}</p>
         <DetailsForm profile={profile} onSaved={loadProfile} />
       </section>
 
@@ -164,12 +177,18 @@ export default function Profile() {
             {a.InUse ? (
               <p className="muted">Used by a request, so it can't be changed.</p>
             ) : (
-              <button type="button" className="secondary" onClick={() => setEditing(a)}>
-                Edit
-              </button>
+              <div className="button-group">
+                <button type="button" className="secondary" onClick={() => setEditing(a)}>
+                  Edit
+                </button>
+                <button type="button" className="secondary" onClick={() => remove(a)}>
+                  Remove
+                </button>
+              </div>
             )}
           </div>
         ))}
+        {addressError && <p className="error">{addressError}</p>}
         <AddressForm
           key={editing ? editing.AddressNo : 'new'}
           address={editing}
