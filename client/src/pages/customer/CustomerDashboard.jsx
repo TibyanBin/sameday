@@ -4,28 +4,11 @@ import { api } from '../../api/client.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatDate } from '../../utils/format.js';
 
-export default function CustomerDashboard() {
-  const [requests, setRequests] = useState(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api
-      .get('/customer/requests')
-      .then(setRequests)
-      .catch((err) => setError(err.message));
-  }, []);
-
-  if (error) return <p className="page error">{error}</p>;
-  if (!requests) return <p className="page">Loading...</p>;
-
+function RequestSection({ title, requests, emptyText }) {
   return (
-    <main className="page">
-      <h1>My requests</h1>
-      {requests.length === 0 && (
-        <p>
-          No requests yet. <Link to="/customer/requests/new">Report a problem</Link>
-        </p>
-      )}
+    <>
+      <h2>{title}</h2>
+      {requests.length === 0 && <p className="muted">{emptyText}</p>}
       <div className="card-list">
         {requests.map((r) => (
           <Link key={r.RequestID} to={`/customer/requests/${r.RequestID}`} className="card card-link">
@@ -48,6 +31,34 @@ export default function CustomerDashboard() {
           </Link>
         ))}
       </div>
+    </>
+  );
+}
+
+export default function CustomerDashboard() {
+  const [requests, setRequests] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api
+      .get('/customer/requests')
+      .then(setRequests)
+      .catch((err) => setError(err.message));
+  }, []);
+
+  if (error) return <p className="page error">{error}</p>;
+  if (!requests) return <p className="page">Loading...</p>;
+
+  const isActive = (r) => r.Status === 'Open' || r.Status === 'Claimed';
+
+  return (
+    <main className="page">
+      <RequestSection title="Active requests" requests={requests.filter(isActive)} emptyText="No active requests." />
+      <RequestSection
+        title="Past requests"
+        requests={requests.filter((r) => !isActive(r))}
+        emptyText="No past requests yet."
+      />
     </main>
   );
 }
