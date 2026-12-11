@@ -43,10 +43,43 @@ USE SameDay;
 -- ---------------------------------------------------------------------
 -- Zones
 -- ---------------------------------------------------------------------
+-- Every Calgary forward sortation area (first 3 characters of the postal code)
 INSERT INTO ZONE (ZoneCode, Region, Province) VALUES
-('T2N', 'NW Calgary - University / Banff Trail', 'AB'),
-('T3A', 'NW Calgary - Dalhousie / Edgemont',     'AB'),
-('T2P', 'Calgary Downtown',                      'AB');
+('T1Y', 'NE Calgary - Rundle / Whitehorn / Monterey Park',    'AB'),
+('T2A', 'E Calgary - Marlborough / Penbrooke Meadows',        'AB'),
+('T2B', 'SE Calgary - Forest Lawn / Dover / Erin Woods',      'AB'),
+('T2C', 'SE Calgary - Ogden / Lynnwood Ridge / Great Plains', 'AB'),
+('T2E', 'NE Calgary - Bridgeland / Greenview / Airport',      'AB'),
+('T2G', 'SE Calgary - Inglewood / Chinatown / Victoria Park', 'AB'),
+('T2H', 'SE Calgary - Highfield / Burns Industrial',          'AB'),
+('T2J', 'SE Calgary - Lake Bonavista / Willow Park / Acadia', 'AB'),
+('T2K', 'NE Calgary - Thorncliffe / Tuxedo Park',             'AB'),
+('T2L', 'NW Calgary - Brentwood / Collingwood / Nose Hill',   'AB'),
+('T2M', 'NW Calgary - Mount Pleasant / Capitol Hill',         'AB'),
+('T2N', 'NW Calgary - University / Banff Trail',              'AB'),
+('T2P', 'Calgary Downtown',                                   'AB'),
+('T2R', 'SW Calgary - Beltline / Connaught',                  'AB'),
+('T2S', 'SW Calgary - Mission / Elbow Park / Britannia',      'AB'),
+('T2T', 'SW Calgary - Altadore / Bankview / Richmond',        'AB'),
+('T2V', 'SW Calgary - Oakridge / Haysboro / Kingsland',       'AB'),
+('T2W', 'SW Calgary - Braeside / Cedarbrae / Woodbine',       'AB'),
+('T2X', 'SE Calgary - Midnapore / Sundance',                  'AB'),
+('T2Y', 'SW Calgary - Millrise / Somerset / Evergreen',       'AB'),
+('T2Z', 'SE Calgary - McKenzie Lake / Copperfield',           'AB'),
+('T3A', 'NW Calgary - Dalhousie / Edgemont',                  'AB'),
+('T3B', 'NW Calgary - Bowness / Montgomery / Silver Springs', 'AB'),
+('T3C', 'SW Calgary - Rosscarrock / Westgate / Shaganappi',   'AB'),
+('T3E', 'SW Calgary - Lakeview / Glendale / Killarney',       'AB'),
+('T3G', 'NW Calgary - Arbour Lake / Citadel / Rocky Ridge',   'AB'),
+('T3H', 'SW Calgary - Signal Hill / Discovery Ridge',         'AB'),
+('T3J', 'NE Calgary - Taradale / Falconridge / Saddle Ridge', 'AB'),
+('T3K', 'N Calgary - Panorama Hills / Coventry Hills',        'AB'),
+('T3L', 'NW Calgary - Tuscany / Scenic Acres',                'AB'),
+('T3M', 'SE Calgary - Cranston / Auburn Bay / Mahogany',      'AB'),
+('T3N', 'NE Calgary',                                         'AB'),
+('T3P', 'NW Calgary - Symons Valley',                         'AB'),
+('T3R', 'NW Calgary',                                         'AB'),
+('T3S', 'SE Calgary',                                         'AB');
 
 -- ---------------------------------------------------------------------
 -- Users (password for all: SameDay123)
@@ -266,3 +299,14 @@ UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = 6;
 
 INSERT INTO INTERVENES (AdminID, RequestID, ActionType, ActionTime) VALUES
 (2, 6, 'Cancel', '2026-11-15 12:00:00');
+
+
+-- ---------------------------------------------------------------------
+-- An open request for Emily, so the demo has an active request
+-- ---------------------------------------------------------------------
+INSERT INTO SERVICE_REQUEST (CreatedAt, Description, PreferredTime, Priority, CustomerID, AddressNo, CategoryID)
+VALUES ('2026-11-16 08:30:00', 'Wi-Fi keeps dropping in the bedroom', '2026-11-16 14:00:00', 'Medium', 3, 1, 1);
+
+-- Jordan matches the zone and skill, so he is notified
+INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt)
+VALUES (LAST_INSERT_ID(), 7, '2026-11-16 08:30:05');

@@ -161,7 +161,7 @@ export default function Register() {
               <input type="number" min="0" value={form.yearsExperience} onChange={set('yearsExperience')} />
             </label>
 
-            <fieldset>
+            <fieldset className="checkbox-scroll">
               <legend>Zones you serve (at least one)</legend>
               {zones.map((z) => (
                 <label key={z.ZoneCode} className="inline">

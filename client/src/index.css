@@ -350,4 +350,24 @@ button.secondary,
 .table th {
   font-weight: 600;
   color: #475467;
+.skill-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-header button.secondary {
+  padding: 4px 12px;
+  font-size: 0.9rem;
+}
+
+/* Long checkbox lists (e.g. zones) */
+.checkbox-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
 }

@@ -41,13 +41,19 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
+  // Reload the user after they change their own details (e.g. their name)
+  async function refreshUser() {
+    const data = await api.get('/auth/me');
+    setUser(data.user);
+  }
+
   function logout() {
     tokenStore.clear();
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

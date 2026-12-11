@@ -73,7 +73,37 @@ router.get('/profile', async (req, res) => {
     skills: results[1],
     zones: results[2],
     reviews: results[3],
+    phones: results[4].map((row) => row.Phone),
   });
+});
+
+// PUT /api/technician/profile   body: { firstName, lastName, yearsExperience, businessName, hourlyRate, phones }
+router.put('/profile', async (req, res) => {
+  const b = req.body;
+  await pool.query('CALL sp_UpdateTechDetails(?, ?, ?, ?, ?, ?, ?)', [
+    req.user.id,
+    b.firstName,
+    b.lastName,
+    Number(b.yearsExperience),
+    b.businessName || null,
+    b.hourlyRate || null,
+    JSON.stringify(Array.isArray(b.phones) ? b.phones : []),
+  ]);
+  res.json({ ok: true });
+});
+
+// PUT /api/technician/profile/skills   body: { skills: [{ skillId, certifiedOn }] }
+router.put('/profile/skills', async (req, res) => {
+  const skills = Array.isArray(req.body.skills) ? req.body.skills : [];
+  await pool.query('CALL sp_SetTechSkills(?, ?)', [req.user.id, JSON.stringify(skills)]);
+  res.json({ ok: true });
+});
+
+// PUT /api/technician/profile/zones   body: { zones: ['T2N', 'T3A'] }
+router.put('/profile/zones', async (req, res) => {
+  const zones = Array.isArray(req.body.zones) ? req.body.zones : [];
+  await pool.query('CALL sp_SetTechZones(?, ?)', [req.user.id, JSON.stringify(zones)]);
+  res.json({ ok: true });
 });
 
 // PATCH /api/technician/availability   body: { isAvailable, currentZone }
