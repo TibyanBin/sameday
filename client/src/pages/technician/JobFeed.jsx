@@ -54,7 +54,9 @@ export default function JobFeed() {
   }
 
   let emptyMessage = 'No open requests match your zones and skills right now.';
-  if (tech && tech.VerificationStatus !== 'Verified') {
+  if (tech && tech.VerificationStatus === 'Rejected') {
+    emptyMessage = 'Your application was not approved, so you can't take jobs. Contact an administrator if you think this is a mistake.';
+  } else if (tech && tech.VerificationStatus !== 'Verified') {
     emptyMessage = 'Your account has to be verified before you can see jobs.';
   } else if (tech && !tech.IsAvailable) {
     emptyMessage = 'You are off shift. Go on shift from your profile to see jobs.';
