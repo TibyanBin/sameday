@@ -187,12 +187,12 @@ The React app only calls `/api/...`. Vite forwards those requests to Express, an
 
 ## Troubleshooting
 
-| Error                                       | Fix                                                                                                             |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `Access denied for user 'root'`             | Wrong `DB_PASSWORD` in `server/.env`. Test it with `mysql -u root -p`. Restart the server after editing `.env`. |
-| `Unknown database 'SameDay'`                | You haven't loaded the SQL files yet (step 4).                                                                  |
-| `connect ENOENT /tmp/mysql.sock`            | MySQL isn't running, or you're on Windows: set `DB_SOCKET=` (blank).                                            |
-| `caching_sha2_password ... RSA public key` | **macOS:** `DB_SOCKET` is blank; set it to `/tmp/mysql.sock`. **Windows:** set `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true` in `server/.env`, then restart the server. |                                                     |
-| Page says `Backend status: not running yet` | The backend terminal isn't running or crashed. Check its output.                                                |
-| `mysql: command not found`                  | macOS: run the PATH command in step 1. Windows: add `C:\Program Files\MySQL\MySQL Server 8.4\bin` to your PATH. |
-| `npm run dev` says `Missing script`         | You're in the wrong folder. `cd` into `client/` or `server/` first.                                             |
+| Error                                       | Fix                                                                                                                                                            |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Access denied for user 'root'`             | Wrong `DB_PASSWORD` in `server/.env`. Test it with `mysql -u root -p`. Restart the server after editing `.env`.                                                |
+| `Unknown database 'SameDay'`                | You haven't loaded the SQL files yet (step 4).                                                                                                                 |
+| `connect ENOENT /tmp/mysql.sock`            | MySQL isn't running, or you're on Windows: set `DB_SOCKET=` (blank).                                                                                           |
+| `caching_sha2_password ... RSA public key`  | **macOS:** `DB_SOCKET` is blank; set it to `/tmp/mysql.sock`. **Windows:** set `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true` in `server/.env`, then restart the server. |
+| Page says `Backend status: not running yet` | The backend terminal isn't running or crashed. Check its output.                                                                                               |
+| `mysql: command not found`                  | macOS: run the PATH command in step 1. Windows: add `C:\Program Files\MySQL\MySQL Server 8.4\bin` to your PATH.                                                |
+| `npm run dev` says `Missing script`         | You're in the wrong folder. `cd` into `client/` or `server/` first.                                                                                            |
