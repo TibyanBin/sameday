@@ -68,6 +68,7 @@ function CategorySection() {
   const [editingId, setEditingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -99,6 +100,7 @@ function CategorySection() {
   }
     function startEdit(c) {
       setError('');
+      setFormError('');
       setMessage('');
       setDeletingId(null);
       setEditingId(c.CategoryID);
@@ -111,13 +113,14 @@ function CategorySection() {
     }
 
     function resetForm() {
+      setFormError('');
       setEditingId(null);
       setForm(EMPTY_CATEGORY);
     }
 
     async function save() {
       setBusy(true);
-      setError('');
+      setFormError('');
       setMessage('');
       try {
         if (editingId) {
@@ -130,7 +133,7 @@ function CategorySection() {
         resetForm();
         await load();
       } catch (err) {
-        setError(err.message);
+        setFormError(err.message);
       }
       setBusy(false);
     }
@@ -223,6 +226,7 @@ function CategorySection() {
               </label>
             ))}
           </fieldset>
+          {formError && <p className="error">{formError}</p>}
           <div className="button-group">
             <button onClick={save} disabled={busy}>
               {editingId ? 'Save changes' : 'Add category'}
@@ -252,6 +256,7 @@ function SkillSection() {
   const [editingId, setEditingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -271,6 +276,7 @@ function SkillSection() {
 
   function startEdit(s) {
     setError('');
+    setFormError('');
     setMessage('');
     setDeletingId(null);
     setEditingId(s.SkillID);
@@ -278,13 +284,14 @@ function SkillSection() {
   }
 
   function resetForm() {
+    setFormError('');
     setEditingId(null);
     setForm(EMPTY_SKILL);
   }
 
   async function save() {
     setBusy(true);
-    setError('');
+    setFormError('');
     setMessage('');
     try {
       if (editingId) {
@@ -297,7 +304,7 @@ function SkillSection() {
       resetForm();
       await load();
     } catch (err) {
-      setError(err.message);
+      setFormError(err.message);
     }
     setBusy(false);
   }
@@ -366,6 +373,7 @@ function SkillSection() {
             Description
             <input value={form.description} onChange={(e) => update('description', e.target.value)} />
           </label>
+          {formError && <p className="error">{formError}</p>}
           <div className="button-group">
             <button onClick={save} disabled={busy}>
               {editingId ? 'Save changes' : 'Add skill'}
@@ -395,6 +403,7 @@ function ZoneSection() {
   const [editingCode, setEditingCode] = useState(null);
   const [deletingCode, setDeletingCode] = useState(null);
   const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -414,6 +423,7 @@ function ZoneSection() {
 
   function startEdit(z) {
     setError('');
+    setFormError('');
     setMessage('');
     setDeletingCode(null);
     setEditingCode(z.ZoneCode);
@@ -421,13 +431,14 @@ function ZoneSection() {
   }
 
   function resetForm() {
+    setFormError('');
     setEditingCode(null);
     setForm(EMPTY_ZONE);
   }
 
   async function save() {
     setBusy(true);
-    setError('');
+    setFormError('');
     setMessage('');
     try {
       if (editingCode) {
@@ -440,7 +451,7 @@ function ZoneSection() {
       resetForm();
       await load();
     } catch (err) {
-      setError(err.message);
+      setFormError(err.message);
     } finally {
       setBusy(false);
     }
@@ -535,6 +546,7 @@ function ZoneSection() {
               placeholder="NW Calgary - University / Banff Trail"
             />
           </label>
+          {formError && <p className="error">{formError}</p>}
           <div className="button-group">
             <button onClick={save} disabled={busy}>
               {editingCode ? 'Save changes' : 'Add zone'}
