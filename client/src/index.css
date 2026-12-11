@@ -334,6 +334,23 @@ button.secondary,
   margin-top: 8px;
 }
 
+/* Tables (admin reports) */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e4e8dd;
+}
+
+.table th {
+  font-weight: 600;
+  color: #475467;
+}
 .skill-row {
   display: flex;
   justify-content: space-between;

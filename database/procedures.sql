@@ -720,5 +720,272 @@ END $$
 
 -- ===================== ADMIN =====================
 
+-- List technicians (optionally filtered by status) with type, skills, zones and reviewer.
+DROP PROCEDURE IF EXISTS sp_ListTechnicians $$
+CREATE PROCEDURE sp_ListTechnicians(IN p_Status VARCHAR(10))
+BEGIN
+    SELECT t.UserID AS TechnicianID, u.FirstName, u.LastName, u.Email, u.DateJoined,
+           t.VerificationStatus, t.YearsExperience, t.IsAvailable, t.ReviewedOn, t.RejectionNote,
+           CASE WHEN i.UserID IS NOT NULL THEN 'Independent'
+                WHEN ct.UserID IS NOT NULL THEN 'Carrier' END AS TechType,
+           COALESCE(i.BusinessName, ct.CarrierName) AS Company,
+           (SELECT GROUP_CONCAT(s.SkillName ORDER BY s.SkillName SEPARATOR ', ')
+              FROM HAS_SKILL hs JOIN SKILL s ON s.SkillID = hs.SkillID
+             WHERE hs.TechnicianID = t.UserID) AS Skills,
+           (SELECT GROUP_CONCAT(sv.ZoneCode ORDER BY sv.ZoneCode SEPARATOR ', ')
+              FROM SERVES sv WHERE sv.TechnicianID = t.UserID) AS Zones,
+           CONCAT(a.FirstName, ' ', a.LastName) AS ReviewedBy
+    FROM TECHNICIAN t
+    JOIN USER u               ON u.UserID = t.UserID
+    LEFT JOIN INDEPENDENT i   ON i.UserID = t.UserID
+    LEFT JOIN CARRIER_TECH ct ON ct.UserID = t.UserID
+    LEFT JOIN USER a          ON a.UserID = t.AdminID
+    WHERE p_Status IS NULL OR t.VerificationStatus = p_Status
+    ORDER BY FIELD(t.VerificationStatus, 'Pending', 'Verified', 'Rejected'), u.DateJoined;
+END $$
 
+-- Approve or reject a pending technician. Rejections need a reason.
+DROP PROCEDURE IF EXISTS sp_ReviewTechnician $$
+CREATE PROCEDURE sp_ReviewTechnician(IN p_AdminID INT, IN p_TechnicianID INT,
+                                     IN p_Decision VARCHAR(10), IN p_Note VARCHAR(255))
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+
+    SELECT VerificationStatus INTO v_Status FROM TECHNICIAN WHERE UserID = p_TechnicianID;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Technician not found.';
+    END IF;
+    IF v_Status <> 'Pending' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This technician has already been reviewed.';
+    END IF;
+    IF p_Decision IS NULL OR p_Decision NOT IN ('Verified', 'Rejected') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Decision must be Verified or Rejected.';
+    END IF;
+    IF p_Decision = 'Rejected' AND (p_Note IS NULL OR TRIM(p_Note) = '') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Please give a reason for the rejection.';
+    END IF;
+
+    UPDATE TECHNICIAN
+       SET VerificationStatus = p_Decision,
+           AdminID       = p_AdminID,
+           ReviewedOn    = CURDATE(),
+           RejectionNote = IF(p_Decision = 'Rejected', TRIM(p_Note), NULL),
+           IsAvailable   = FALSE
+     WHERE UserID = p_TechnicianID;
+END $$
+
+-- All requests (optionally by status) with customer, category, zone, technician and latest update.
+DROP PROCEDURE IF EXISTS sp_ListRequests $$
+CREATE PROCEDURE sp_ListRequests(IN p_Status VARCHAR(10))
+BEGIN
+    SELECT sr.RequestID, sr.Status, sr.CreatedAt, sr.PreferredTime, sr.Priority, sr.Description,
+           c.Name AS Category, a.ZoneCode, a.City,
+           CONCAT(cu.FirstName, ' ', cu.LastName) AS CustomerName,
+           j.JobID, j.TechnicianID,
+           CONCAT(tu.FirstName, ' ', tu.LastName) AS TechnicianName,
+           (SELECT su.UpdateStatus FROM STATUS_UPDATE su
+             WHERE su.JobID = j.JobID ORDER BY su.UpdateNo DESC LIMIT 1) AS LatestUpdate
+    FROM SERVICE_REQUEST sr
+    JOIN CATEGORY c  ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN USER cu     ON cu.UserID = sr.CustomerID
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    LEFT JOIN USER tu ON tu.UserID = j.TechnicianID
+    WHERE p_Status IS NULL OR sr.Status = p_Status
+    ORDER BY FIELD(sr.Status, 'Open', 'Claimed', 'Completed', 'Cancelled'), sr.CreatedAt DESC;
+END $$
+
+-- Verified technicians who could take this request: right zone, all required skills, not the current tech.
+DROP PROCEDURE IF EXISTS sp_ListEligibleTechnicians $$
+CREATE PROCEDURE sp_ListEligibleTechnicians(IN p_RequestID INT)
+BEGIN
+    SELECT t.UserID AS TechnicianID, CONCAT(u.FirstName, ' ', u.LastName) AS TechnicianName,
+           t.IsAvailable, tr.AvgRating
+    FROM SERVICE_REQUEST sr
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    JOIN TECHNICIAN t ON t.VerificationStatus = 'Verified'
+    JOIN USER u      ON u.UserID = t.UserID
+    LEFT JOIN TECHNICIAN_RATING tr ON tr.TechnicianID = t.UserID
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    WHERE sr.RequestID = p_RequestID
+      AND (j.TechnicianID IS NULL OR t.UserID <> j.TechnicianID)
+      AND (a.ZoneCode = t.CurrentZone
+           OR a.ZoneCode IN (SELECT ZoneCode FROM SERVES WHERE TechnicianID = t.UserID))
+      AND NOT EXISTS (
+          SELECT 1 FROM REQUIRES r
+          WHERE r.CategoryID = sr.CategoryID
+            AND r.SkillID NOT IN (SELECT SkillID FROM HAS_SKILL WHERE TechnicianID = t.UserID)
+      )
+    ORDER BY t.IsAvailable DESC, tr.AvgRating DESC;
+END $$
+
+-- Move a claimed request's job to another eligible technician and log it in INTERVENES.
+DROP PROCEDURE IF EXISTS sp_ReassignRequest $$
+CREATE PROCEDURE sp_ReassignRequest(IN p_AdminID INT, IN p_RequestID INT, IN p_NewTechID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+    DECLARE v_JobID INT;
+    DECLARE v_OldTechID INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT Status INTO v_Status FROM SERVICE_REQUEST WHERE RequestID = p_RequestID FOR UPDATE;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status <> 'Claimed' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only claimed requests can be reassigned.';
+    END IF;
+
+    SELECT JobID, TechnicianID INTO v_JobID, v_OldTechID FROM JOB WHERE RequestID = p_RequestID;
+
+    IF v_OldTechID = p_NewTechID THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The request is already assigned to this technician.';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM SERVICE_REQUEST sr
+        JOIN ADDRESS a    ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+        JOIN TECHNICIAN t ON t.UserID = p_NewTechID AND t.VerificationStatus = 'Verified'
+        WHERE sr.RequestID = p_RequestID
+          AND (a.ZoneCode = t.CurrentZone
+               OR a.ZoneCode IN (SELECT ZoneCode FROM SERVES WHERE TechnicianID = p_NewTechID))
+          AND NOT EXISTS (
+              SELECT 1 FROM REQUIRES r
+              WHERE r.CategoryID = sr.CategoryID
+                AND r.SkillID NOT IN (SELECT SkillID FROM HAS_SKILL WHERE TechnicianID = p_NewTechID)
+          )
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'That technician is not verified for this zone and category.';
+    END IF;
+
+    UPDATE JOB SET TechnicianID = p_NewTechID WHERE JobID = v_JobID;
+
+    INSERT INTO INTERVENES (AdminID, RequestID, ActionType, FromTechID, ToTechID)
+    VALUES (p_AdminID, p_RequestID, 'Reassign', v_OldTechID, p_NewTechID);
+
+    COMMIT;
+END $$
+
+-- Cancel any open or claimed request and log it in INTERVENES.
+DROP PROCEDURE IF EXISTS sp_AdminCancelRequest $$
+CREATE PROCEDURE sp_AdminCancelRequest(IN p_AdminID INT, IN p_RequestID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT Status INTO v_Status FROM SERVICE_REQUEST WHERE RequestID = p_RequestID FOR UPDATE;
+
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status IN ('Completed', 'Cancelled') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request is already finished.';
+    END IF;
+
+    UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = p_RequestID;
+
+    INSERT INTO INTERVENES (AdminID, RequestID, ActionType)
+    VALUES (p_AdminID, p_RequestID, 'Cancel');
+
+    COMMIT;
+END $$
+
+
+-- Dashboard and reports
+-- Dashboard: headline counts, plus the 5 most recent admin actions.
+DROP PROCEDURE IF EXISTS sp_AdminDashboard $$
+CREATE PROCEDURE sp_AdminDashboard()
+BEGIN
+    SELECT (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Open')      AS OpenRequests,
+           (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Claimed')   AS ActiveJobs,
+           (SELECT COUNT(*) FROM SERVICE_REQUEST WHERE Status = 'Completed') AS CompletedJobs,
+           (SELECT COUNT(*) FROM TECHNICIAN WHERE VerificationStatus = 'Pending') AS PendingTechnicians,
+           (SELECT COUNT(*) FROM TECHNICIAN
+             WHERE VerificationStatus = 'Verified' AND IsAvailable = TRUE)   AS TechniciansOnShift,
+           (SELECT COUNT(*) FROM CUSTOMER)                                   AS Customers,
+           (SELECT ROUND(AVG(Rating), 2) FROM REVIEW)                        AS AvgRating;
+
+    SELECT iv.ActionTime, iv.ActionType, iv.RequestID,
+           CONCAT(ad.FirstName, ' ', ad.LastName) AS AdminName,
+           CONCAT(ft.FirstName, ' ', ft.LastName) AS FromTechnician,
+           CONCAT(tt.FirstName, ' ', tt.LastName) AS ToTechnician
+    FROM INTERVENES iv
+    JOIN USER ad      ON ad.UserID = iv.AdminID
+    LEFT JOIN USER ft ON ft.UserID = iv.FromTechID
+    LEFT JOIN USER tt ON tt.UserID = iv.ToTechID
+    ORDER BY iv.ActionTime DESC
+    LIMIT 5;
+END $$
+
+-- Response time = minutes from request created to job accepted. Overall, then by category.
+DROP PROCEDURE IF EXISTS sp_ReportResponseTimes $$
+CREATE PROCEDURE sp_ReportResponseTimes()
+BEGIN
+    SELECT COUNT(*) AS JobsAccepted,
+           ROUND(AVG(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt)), 1) AS AvgMinutes,
+           MIN(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt))           AS FastestMinutes,
+           MAX(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt))           AS SlowestMinutes
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID;
+
+    SELECT c.Name AS Category,
+           COUNT(*) AS JobsAccepted,
+           ROUND(AVG(TIMESTAMPDIFF(MINUTE, sr.CreatedAt, j.AcceptedAt)), 1) AS AvgMinutes
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    GROUP BY c.CategoryID, c.Name
+    ORDER BY AvgMinutes;
+END $$
+
+-- Verified technicians ranked by average rating, then jobs completed. Shows the top p_Limit.
+DROP PROCEDURE IF EXISTS sp_ReportTopTechnicians $$
+CREATE PROCEDURE sp_ReportTopTechnicians(IN p_Limit INT)
+BEGIN
+    SELECT t.UserID AS TechnicianID,
+           CONCAT(u.FirstName, ' ', u.LastName) AS TechnicianName,
+           COUNT(CASE WHEN sr.Status = 'Completed' THEN j.JobID END) AS JobsCompleted,
+           tr.AvgRating, tr.NumReviews,
+           COALESCE(SUM(p.Amount), 0) AS TotalPaid
+    FROM TECHNICIAN t
+    JOIN USER u                    ON u.UserID = t.UserID
+    LEFT JOIN TECHNICIAN_RATING tr ON tr.TechnicianID = t.UserID
+    LEFT JOIN JOB j                ON j.TechnicianID = t.UserID
+    LEFT JOIN SERVICE_REQUEST sr   ON sr.RequestID = j.RequestID
+    LEFT JOIN PAYMENT p            ON p.JobID = j.JobID
+    WHERE t.VerificationStatus = 'Verified'
+    GROUP BY t.UserID, u.FirstName, u.LastName, tr.AvgRating, tr.NumReviews
+    ORDER BY tr.AvgRating DESC, JobsCompleted DESC
+    LIMIT p_Limit;
+END $$
+
+-- Customer-side vs provider-side faults, and how often they matched the category's typical side.
+DROP PROCEDURE IF EXISTS sp_ReportFaultSides $$
+CREATE PROCEDURE sp_ReportFaultSides()
+BEGIN
+    SELECT j.FaultSide,
+           COUNT(*) AS Jobs,
+           SUM(j.FaultSide = c.TypicalSide) AS MatchedTypicalSide
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
+    WHERE j.FaultSide IS NOT NULL
+    GROUP BY j.FaultSide;
+END $$
 DELIMITER ;

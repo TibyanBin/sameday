@@ -10,6 +10,8 @@ const pool = mysql.createPool({
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
+  // Windows: lets mysql2 fetch MySQL's public key for login (safe on localhost)
+  allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   waitForConnections: true,
   connectionLimit: 10,
 });
