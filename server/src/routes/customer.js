@@ -142,19 +142,15 @@ router.post('/requests/:id/cancel', async (req, res) => {
   res.json({ cancelled: true });
 });
 
-// POST /api/customer/requests/:id/payment   body: { amount, method }
+// POST /api/customer/requests/:id/payment   body: { method }  (the amount is the technician's price)
 router.post('/requests/:id/payment', async (req, res) => {
-  const amount = Number(req.body.amount);
   const { method } = req.body;
 
-  if (!(amount >= 0 && amount <= 999999.99)) {
-    return res.status(400).json({ error: 'Enter a valid amount.' });
-  }
   if (!['Credit card', 'Debit', 'Cash', 'E-transfer'].includes(method)) {
     return res.status(400).json({ error: 'Choose a payment method.' });
   }
 
-  await pool.query('CALL sp_RecordPayment(?, ?, ?, ?)', [req.user.id, req.params.id, amount, method]);
+  await pool.query('CALL sp_RecordPayment(?, ?, ?)', [req.user.id, req.params.id, method]);
   res.status(201).json({ saved: true });
 });
 

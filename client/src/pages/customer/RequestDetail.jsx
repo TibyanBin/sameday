@@ -4,8 +4,7 @@ import { api } from '../../api/client.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatDate } from '../../utils/format.js';
 
-function PaymentForm({ id, onSaved }) {
-  const [amount, setAmount] = useState('');
+function PaymentForm({ id, price, onSaved }) {
   const [method, setMethod] = useState('Credit card');
   const [error, setError] = useState('');
 
@@ -13,7 +12,7 @@ function PaymentForm({ id, onSaved }) {
     e.preventDefault();
     setError('');
     try {
-      await api.post(`/customer/requests/${id}/payment`, { amount, method });
+      await api.post(`/customer/requests/${id}/payment`, { method });
       onSaved();
     } catch (err) {
       setError(err.message);
@@ -22,11 +21,10 @@ function PaymentForm({ id, onSaved }) {
 
   return (
     <form onSubmit={handleSubmit} className="form">
+      <p>
+        Amount due: <strong>${price}</strong>
+      </p>
       <div className="row">
-        <label>
-          Amount ($)
-          <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-        </label>
         <label>
           Method
           <select value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -204,7 +202,7 @@ export default function RequestDetail() {
                 ${request.Amount} by {request.Method} on {formatDate(request.PaidAt)}
               </p>
             ) : (
-              <PaymentForm id={id} onSaved={loadRequest} />
+              <PaymentForm id={id} price={request.Price} onSaved={loadRequest} />
             )}
           </section>
           <section className="card">

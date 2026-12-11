@@ -47,14 +47,21 @@ router.get('/jobs/:jobId', async (req, res) => {
   });
 });
 
-// POST /api/technician/jobs/:jobId/status   body: { status, note }
+// POST /api/technician/jobs/:jobId/status   body: { status, note, price }
+// price is only needed when the status is Completed
 router.post('/jobs/:jobId/status', async (req, res) => {
   const { status, note } = req.body;
-  const [results] = await pool.query('CALL sp_AddStatusUpdate(?, ?, ?, ?)', [
+  const price =
+    req.body.price === undefined || req.body.price === null || req.body.price === '' ? null : Number(req.body.price);
+  if (price !== null && !(price >= 0 && price <= 999999.99)) {
+    return res.status(400).json({ error: 'Enter a valid amount to charge.' });
+  }
+  const [results] = await pool.query('CALL sp_AddStatusUpdate(?, ?, ?, ?, ?)', [
     req.user.id,
     req.params.jobId,
     status,
     note || null,
+    price,
   ]);
   res.status(201).json(results[0][0]);
 });
