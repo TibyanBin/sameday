@@ -5,7 +5,314 @@ USE SameDay;
 DELIMITER $$
 
 -- ===================== CUSTOMER =====================
+-- A customer's profile. Returns three result sets:
+-- details, phone numbers, saved addresses (InUse = a request refers to it).
+DROP PROCEDURE IF EXISTS sp_GetCustomerProfile $$
+CREATE PROCEDURE sp_GetCustomerProfile(IN p_CustomerID INT)
+BEGIN
+    SELECT u.FirstName, u.LastName, u.Email, u.DateJoined, c.PreferredContact
+    FROM CUSTOMER c
+    JOIN USER u ON u.UserID = c.UserID
+    WHERE c.UserID = p_CustomerID;
 
+    SELECT Phone FROM USER_PHONE WHERE UserID = p_CustomerID ORDER BY Phone;
+
+    SELECT a.AddressNo, a.Street, a.Unit, a.City, a.Province, a.PostalCode, a.ZoneCode,
+           EXISTS (SELECT 1 FROM SERVICE_REQUEST sr
+                    WHERE sr.CustomerID = a.CustomerID AND sr.AddressNo = a.AddressNo) AS InUse
+    FROM ADDRESS a
+    WHERE a.CustomerID = p_CustomerID
+    ORDER BY a.AddressNo;
+END $$
+
+-- Update name, preferred contact method and phone numbers together.
+-- p_Phones is a JSON array, e.g. '["403-555-0133"]'.
+DROP PROCEDURE IF EXISTS sp_UpdateCustomerProfile $$
+CREATE PROCEDURE sp_UpdateCustomerProfile(IN p_CustomerID INT, IN p_FirstName VARCHAR(50),
+                                          IN p_LastName VARCHAR(50), IN p_PreferredContact VARCHAR(10),
+                                          IN p_Phones JSON)
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    IF JSON_LENGTH(p_Phones) = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'At least one phone number is required.';
+    END IF;
+
+    START TRANSACTION;
+
+    UPDATE USER SET FirstName = p_FirstName, LastName = p_LastName WHERE UserID = p_CustomerID;
+    UPDATE CUSTOMER SET PreferredContact = p_PreferredContact WHERE UserID = p_CustomerID;
+
+    DELETE FROM USER_PHONE WHERE UserID = p_CustomerID;
+    INSERT INTO USER_PHONE (UserID, Phone)
+    SELECT DISTINCT p_CustomerID, jt.Phone
+    FROM JSON_TABLE(p_Phones, '$[*]' COLUMNS (Phone VARCHAR(20) PATH '$')) AS jt;
+
+    COMMIT;
+END $$
+
+-- Add (p_AddressNo IS NULL) or edit one of my addresses.
+-- The zone and province come from the first 3 characters of the postal code.
+-- An address that a request refers to can't be edited, to keep history correct.
+DROP PROCEDURE IF EXISTS sp_SaveAddress $$
+CREATE PROCEDURE sp_SaveAddress(IN p_CustomerID INT, IN p_AddressNo INT, IN p_Street VARCHAR(100),
+                                IN p_Unit VARCHAR(10), IN p_City VARCHAR(50), IN p_PostalCode VARCHAR(10))
+BEGIN
+    DECLARE v_Postal VARCHAR(10);
+    DECLARE v_Province CHAR(2);
+    DECLARE v_Lock INT;
+    DECLARE v_No INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SET v_Postal = UPPER(REPLACE(p_PostalCode, ' ', ''));
+    IF NOT v_Postal REGEXP '^[A-Z][0-9][A-Z][0-9][A-Z][0-9]$' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Enter a postal code like T2N 1N4.';
+    END IF;
+    SET v_Postal = CONCAT(LEFT(v_Postal, 3), ' ', RIGHT(v_Postal, 3));
+
+    SET v_Province = (SELECT Province FROM ZONE WHERE ZoneCode = LEFT(v_Postal, 3));
+    IF v_Province IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SameDay doesn''t serve that postal code yet.';
+    END IF;
+
+    START TRANSACTION;
+
+    -- lock the customer so two new addresses can't get the same number
+    SELECT UserID INTO v_Lock FROM CUSTOMER WHERE UserID = p_CustomerID FOR UPDATE;
+
+    IF p_AddressNo IS NULL THEN
+        SELECT COALESCE(MAX(AddressNo), 0) + 1 INTO v_No FROM ADDRESS WHERE CustomerID = p_CustomerID;
+        INSERT INTO ADDRESS (CustomerID, AddressNo, Street, Unit, City, Province, PostalCode, ZoneCode)
+        VALUES (p_CustomerID, v_No, p_Street, NULLIF(TRIM(p_Unit), ''), p_City,
+                v_Province, v_Postal, LEFT(v_Postal, 3));
+    ELSE
+        SET v_No = p_AddressNo;
+        IF NOT EXISTS (SELECT 1 FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = v_No) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Address not found.';
+        END IF;
+        IF EXISTS (SELECT 1 FROM SERVICE_REQUEST WHERE CustomerID = p_CustomerID AND AddressNo = v_No) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This address is used by a request and can''t be changed.';
+        END IF;
+        UPDATE ADDRESS
+           SET Street = p_Street, Unit = NULLIF(TRIM(p_Unit), ''), City = p_City,
+               Province = v_Province, PostalCode = v_Postal, ZoneCode = LEFT(v_Postal, 3)
+         WHERE CustomerID = p_CustomerID AND AddressNo = v_No;
+    END IF;
+
+    COMMIT;
+
+    SELECT v_No AS AddressNo;
+END $$
+
+-- Remove one of my addresses, unless a request refers to it.
+DROP PROCEDURE IF EXISTS sp_DeleteAddress $$
+CREATE PROCEDURE sp_DeleteAddress(IN p_CustomerID INT, IN p_AddressNo INT)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Address not found.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM SERVICE_REQUEST WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This address is used by a request and can''t be removed.';
+    END IF;
+
+    DELETE FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo;
+END $$
+
+DROP PROCEDURE IF EXISTS sp_SubmitRequest $$
+CREATE PROCEDURE sp_SubmitRequest(IN p_CustomerID INT, IN p_AddressNo INT, IN p_CategoryID INT,
+                                  IN p_Priority VARCHAR(10), IN p_PreferredTime DATETIME,
+                                  IN p_Description VARCHAR(500))
+BEGIN
+    DECLARE v_Zone CHAR(3);
+    DECLARE v_RequestID INT;
+    DECLARE v_Notified INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SET v_Zone = (SELECT ZoneCode FROM ADDRESS WHERE CustomerID = p_CustomerID AND AddressNo = p_AddressNo);
+    IF v_Zone IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Choose one of your saved addresses.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM CATEGORY WHERE CategoryID = p_CategoryID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Choose a problem category.';
+    END IF;
+    IF p_PreferredTime < NOW() - INTERVAL 5 MINUTE THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The preferred time can''t be in the past.';
+    END IF;
+
+    START TRANSACTION;
+
+    INSERT INTO SERVICE_REQUEST (Description, PreferredTime, Priority, CustomerID, AddressNo, CategoryID)
+    VALUES (NULLIF(TRIM(p_Description), ''), p_PreferredTime, p_Priority,
+            p_CustomerID, p_AddressNo, p_CategoryID);
+    SET v_RequestID = LAST_INSERT_ID();
+
+    INSERT INTO NOTIFIED (RequestID, TechnicianID)
+    SELECT v_RequestID, t.UserID
+    FROM TECHNICIAN t
+    WHERE t.VerificationStatus = 'Verified'
+      AND t.IsAvailable = TRUE
+      AND (t.CurrentZone = v_Zone
+           OR EXISTS (SELECT 1 FROM SERVES s WHERE s.TechnicianID = t.UserID AND s.ZoneCode = v_Zone))
+      AND NOT EXISTS (
+          SELECT 1 FROM REQUIRES r
+          WHERE r.CategoryID = p_CategoryID
+            AND NOT EXISTS (SELECT 1 FROM HAS_SKILL h
+                             WHERE h.TechnicianID = t.UserID AND h.SkillID = r.SkillID)
+      );
+    SET v_Notified = ROW_COUNT();
+
+    COMMIT;
+
+    SELECT v_RequestID AS RequestID, v_Notified AS Notified;
+END $$
+
+-- All my requests, newest first, with the assigned technician if any.
+DROP PROCEDURE IF EXISTS sp_GetMyRequests $$
+CREATE PROCEDURE sp_GetMyRequests(IN p_CustomerID INT)
+BEGIN
+    SELECT sr.RequestID, sr.Status, sr.Priority, sr.CreatedAt, sr.PreferredTime,
+           c.Name AS Category, a.Street, a.City,
+           CONCAT(u.FirstName, ' ', u.LastName) AS Technician,
+           (SELECT su.UpdateStatus FROM STATUS_UPDATE su
+             WHERE su.JobID = j.JobID ORDER BY su.UpdateNo DESC LIMIT 1) AS LatestUpdate
+    FROM SERVICE_REQUEST sr
+    JOIN CATEGORY c  ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    LEFT JOIN USER u ON u.UserID = j.TechnicianID
+    WHERE sr.CustomerID = p_CustomerID
+    ORDER BY sr.CreatedAt DESC;
+END $$
+
+-- One of my requests. Returns three result sets: the request (with job,
+-- technician, payment and review), status updates, technician's skills.
+DROP PROCEDURE IF EXISTS sp_GetMyRequestDetail $$
+CREATE PROCEDURE sp_GetMyRequestDetail(IN p_CustomerID INT, IN p_RequestID INT)
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM SERVICE_REQUEST WHERE RequestID = p_RequestID AND CustomerID = p_CustomerID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+
+    SELECT sr.RequestID, sr.Status, sr.Priority, sr.CreatedAt, sr.PreferredTime, sr.Description,
+           c.Name AS Category, a.Street, a.Unit, a.City, a.Province, a.PostalCode,
+           j.JobID, j.AcceptedAt, j.FaultSide,
+           u.FirstName AS TechFirstName, u.LastName AS TechLastName,
+           (SELECT GROUP_CONCAT(Phone SEPARATOR ', ') FROM USER_PHONE WHERE UserID = j.TechnicianID) AS TechPhones,
+           tr.AvgRating, tr.NumReviews,
+           p.Amount, p.Method, p.PaidAt,
+           r.Rating, r.Comment
+    FROM SERVICE_REQUEST sr
+    JOIN CATEGORY c  ON c.CategoryID = sr.CategoryID
+    JOIN ADDRESS a   ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
+    LEFT JOIN JOB j  ON j.RequestID = sr.RequestID
+    LEFT JOIN USER u ON u.UserID = j.TechnicianID
+    LEFT JOIN TECHNICIAN_RATING tr ON tr.TechnicianID = j.TechnicianID
+    LEFT JOIN PAYMENT p ON p.JobID = j.JobID
+    LEFT JOIN REVIEW r  ON r.JobID = j.JobID
+    WHERE sr.RequestID = p_RequestID;
+
+    SELECT su.UpdateNo, su.UpdateStatus, su.UpdatedAt, su.Note
+    FROM STATUS_UPDATE su
+    JOIN JOB j ON j.JobID = su.JobID
+    WHERE j.RequestID = p_RequestID
+    ORDER BY su.UpdateNo;
+
+    SELECT s.SkillName
+    FROM JOB j
+    JOIN HAS_SKILL h ON h.TechnicianID = j.TechnicianID
+    JOIN SKILL s     ON s.SkillID = h.SkillID
+    WHERE j.RequestID = p_RequestID
+    ORDER BY s.SkillName;
+END $$
+
+-- Cancel my request. Allowed while it's Open, or Claimed with no status
+-- update yet (the technician hasn't set off).
+DROP PROCEDURE IF EXISTS sp_CancelMyRequest $$
+CREATE PROCEDURE sp_CancelMyRequest(IN p_CustomerID INT, IN p_RequestID INT)
+BEGIN
+    DECLARE v_Status VARCHAR(10);
+    DECLARE v_JobID INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SET v_Status = (SELECT Status FROM SERVICE_REQUEST
+                     WHERE RequestID = p_RequestID AND CustomerID = p_CustomerID FOR UPDATE);
+    IF v_Status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
+    END IF;
+    IF v_Status NOT IN ('Open', 'Claimed') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request can no longer be cancelled.';
+    END IF;
+
+    -- lock the job so the technician can't post an update at the same moment
+    SET v_JobID = (SELECT JobID FROM JOB WHERE RequestID = p_RequestID FOR UPDATE);
+    IF EXISTS (SELECT 1 FROM STATUS_UPDATE WHERE JobID = v_JobID) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The technician is already on the way, so it can''t be cancelled.';
+    END IF;
+
+    UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = p_RequestID;
+
+    COMMIT;
+END $$
+
+-- Record my payment for a completed job (once per job).
+DROP PROCEDURE IF EXISTS sp_RecordPayment $$
+CREATE PROCEDURE sp_RecordPayment(IN p_CustomerID INT, IN p_RequestID INT,
+                                  IN p_Amount DECIMAL(8,2), IN p_Method VARCHAR(15))
+BEGIN
+    DECLARE v_JobID INT;
+    DECLARE EXIT HANDLER FOR 1062
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Payment has already been recorded.';
+
+    SET v_JobID = (SELECT j.JobID FROM JOB j
+                     JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+                    WHERE sr.RequestID = p_RequestID AND sr.CustomerID = p_CustomerID);
+    IF v_JobID IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No job found for this request.';
+    END IF;
+
+    -- trg_payment_before_insert checks the job is completed
+    INSERT INTO PAYMENT (Amount, Method, JobID) VALUES (p_Amount, p_Method, v_JobID);
+END $$
+
+-- Review the technician for a completed job (once per job).
+DROP PROCEDURE IF EXISTS sp_AddReview $$
+CREATE PROCEDURE sp_AddReview(IN p_CustomerID INT, IN p_RequestID INT,
+                              IN p_Rating INT, IN p_Comment VARCHAR(500))
+BEGIN
+    DECLARE v_JobID INT;
+    DECLARE EXIT HANDLER FOR 1062
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'You have already reviewed this job.';
+
+    SET v_JobID = (SELECT j.JobID FROM JOB j
+                     JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+                    WHERE sr.RequestID = p_RequestID AND sr.CustomerID = p_CustomerID);
+    IF v_JobID IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No job found for this request.';
+    END IF;
+
+    INSERT INTO REVIEW (Rating, Comment, JobID) VALUES (p_Rating, NULLIF(TRIM(p_Comment), ''), v_JobID);
+END $$
 
 -- ===================== TECHNICIAN =====================
 
