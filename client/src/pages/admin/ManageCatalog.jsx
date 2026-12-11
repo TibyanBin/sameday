@@ -23,7 +23,7 @@ export default function ManageCatalog() {
 
       {tab === 'Categories' && <CategorySection />}
       {tab === 'Skills' && <SkillSection />}
-      {tab === 'Zones' && <p className="muted">Coming next.</p>}
+      {tab === 'Zones' && <ZoneSection />}
     </main> 
   );
 }
@@ -371,6 +371,175 @@ function SkillSection() {
               {editingId ? 'Save changes' : 'Add skill'}
             </button>
             {editingId && (
+              <button className="secondary" onClick={resetForm} disabled={busy}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Zones
+// ---------------------------------------------------------------------
+
+const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
+const EMPTY_ZONE = {zoneCode: '', region: '', province: 'AB'};
+
+function ZoneSection() {
+  const [zones, setZones] = useState([]);
+  const [form, setForm] = useState(EMPTY_ZONE);
+  const [editingCode, setEditingCode] = useState(null);
+  const [deletingCode, setDeletingCode] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function load() {
+    return api.get('/lookup/zones')
+      .then(setZones)
+      .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function startEdit(z) {
+    setError('');
+    setMessage('');
+    setDeletingCode(null);
+    setEditingCode(z.ZoneCode);
+    setForm({ zoneCode: z.ZoneCode, region: z.Region, province: z.Province });
+  }
+
+  function resetForm() {
+    setEditingCode(null);
+    setForm(EMPTY_ZONE);
+  }
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      if (editingCode) {
+        await api.put(`/admin/zones/${editingCode}`, form);
+        setMessage(`Saved "${form.zoneCode}".`);
+      } else {
+        const result =await api.post('/admin/zones', form);
+        setMessage(`Added zone "${result.zoneCode}".`);
+      }
+      resetForm();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(z) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await api.delete(`/admin/zones/${z.ZoneCode}`);
+      setMessage(`Deleted "${z.ZoneCode}".`);
+      if (editingCode === z.ZoneCode) resetForm();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+    setDeletingCode(null);
+    setBusy(false);
+  }
+
+  return (
+    <>
+      {message && <p className="success">{message}</p>}
+      {error && <p className="error">{error}</p>}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2>Zones</h2>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Region</th>
+              <th>Province</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {zones.map((z) => (
+              <tr key={z.ZoneCode}>
+                <td>
+                  <strong>{z.ZoneCode}</strong>
+                </td>
+                <td>{z.Region}</td>
+                <td>{z.Province}</td>
+                <td>
+                  <RowActions
+                    confirming={deletingCode === z.ZoneCode}
+                    busy={busy}
+                    onEdit={() => startEdit(z)}
+                    onDelete={() => setDeletingCode(z.ZoneCode)}
+                    onConfirm={() => remove(z)}
+                    onCancel={() => setDeletingCode(null)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2>{editingCode ? `Edit zone ${editingCode}` : 'Add a zone'}</h2>
+        <div className="form">
+          <div className="row">
+            <label>
+              Zone code (first 3 characters of the postal code)
+              <input
+                value={form.zoneCode}
+                onChange={(e) => update('zoneCode', e.target.value)}
+                maxLength={3}
+                placeholder="T2N"
+                disabled={!!editingCode}
+              />
+            </label>
+            <label>
+              Province
+              <select value={form.province} onChange={(e) => update('province', e.target.value)}>
+                {PROVINCES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            Region
+            <input
+              value={form.region}
+              onChange={(e) => update('region', e.target.value)}
+              placeholder="NW Calgary - University / Banff Trail"
+            />
+          </label>
+          <div className="button-group">
+            <button onClick={save} disabled={busy}>
+              {editingCode ? 'Save changes' : 'Add zone'}
+            </button>
+            {editingCode && (
               <button className="secondary" onClick={resetForm} disabled={busy}>
                 Cancel
               </button>
