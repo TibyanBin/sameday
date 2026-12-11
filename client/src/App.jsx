@@ -11,6 +11,7 @@ import CustomerDashboard from './pages/customer/CustomerDashboard.jsx';
 import NewRequest from './pages/customer/NewRequest.jsx';
 import RequestDetail from './pages/customer/RequestDetail.jsx';
 import Profile from './pages/customer/Profile.jsx';
+import CustomerHelp from './pages/customer/CustomerHelp.jsx';
 
 import JobFeed from './pages/technician/JobFeed.jsx';
 import MyJobs from './pages/technician/MyJobs.jsx';
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/customer/requests/new" element={<NewRequest />} />
           <Route path="/customer/requests/:id" element={<RequestDetail />} />
           <Route path="/customer/profile" element={<Profile />} />
+          <Route path="/customer/help" element={<CustomerHelp />} />
         </Route>
 
         {/* Technician */}
