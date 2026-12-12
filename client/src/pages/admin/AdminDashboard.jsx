@@ -67,20 +67,20 @@ export default function AdminDashboard() {
         </p>
       )}
 
-      <div className="detail-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+      <div className="stat-grid">
         {tiles.map((t) => {
           const content = (
             <>
-              <strong style={{ fontSize: '2rem' }}>{t.value}</strong>
+              <strong>{t.value}</strong>
               <p className="muted">{t.label}</p>
             </>
           );
           return t.to ? (
-            <Link key={t.label} to={t.to} className="card card-link">
+            <Link key={t.label} to={t.to} className="card card-link stat">
               {content}
             </Link>
           ) : (
-            <div key={t.label} className="card">
+            <div key={t.label} className="card stat">
               {content}
             </div>
           );

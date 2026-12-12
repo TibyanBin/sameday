@@ -59,10 +59,10 @@ export default function Reports() {
       <h2>Response time</h2>
       <p className="muted">Minutes from a customer creating a request to a technician accepting it.</p>
 
-      <div className="detail-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+      <div className="stat-grid">
         {summary.map((s) => (
-          <div key={s.label} className="card">
-            <strong style={{ fontSize: '1.8rem' }}>{s.value}</strong>
+          <div key={s.label} className="card stat">
+            <strong>{s.value}</strong>
             <p className="muted">{s.label}</p>
           </div>
         ))}
@@ -140,20 +140,13 @@ export default function Reports() {
           data.faultSides.map((f) => {
             const percent = Math.round((f.Jobs / totalFaults) * 100);
             return (
-              <div key={f.FaultSide} style={{ marginBottom: 14 }}>
+              <div key={f.FaultSide} className="bar-row">
                 <p>
                   <strong>{f.FaultSide} side</strong> · {f.Jobs} job{f.Jobs === 1 ? '' : 's'} ({percent}%) ·{' '}
                   {Number(f.MatchedTypicalSide)} matched the category's usual side
                 </p>
-                <div style={{ background: '#e4e8dd', borderRadius: 4, height: 10 }}>
-                  <div
-                    style={{
-                      width: `${percent}%`,
-                      height: '100%',
-                      borderRadius: 4,
-                      background: f.FaultSide === 'Customer' ? '#2f6b3a' : '#175cd3',
-                    }}
-                  />
+                <div className="bar">
+                  <div className={f.FaultSide === 'Provider' ? 'provider' : ''} style={{ width: `${percent}%` }} />
                 </div>
               </div>
             );
