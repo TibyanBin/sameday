@@ -37,24 +37,40 @@ router.get('/jobs', async (req, res) => {
   res.json(results[0]);
 });
 
-// GET /api/technician/jobs/:jobId   one of my jobs with its status updates and photos
+// True if an administrator cancelled this request (logged in INTERVENES).
+async function cancelledByAdmin(requestId) {
+  const [rows] = await pool.query("SELECT 1 FROM INTERVENES WHERE RequestID = ? AND ActionType = 'Cancel' LIMIT 1", [
+    requestId,
+  ]);
+  return rows.length > 0;
+}
+
+// GET /api/technician/jobs/:jobId   one of my jobs with its status updates
 router.get('/jobs/:jobId', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetJobDetail(?, ?)', [req.user.id, req.params.jobId]);
+  const job = results[0][0];
   res.json({
-    ...results[0][0],
+    ...job,
+    cancelledByAdmin: job?.Status === 'Cancelled' && (await cancelledByAdmin(job.RequestID)),
     updates: results[1],
-    photos: results[2].map((row) => row.Photo),
   });
 });
 
-// POST /api/technician/jobs/:jobId/status   body: { status, note }
+// POST /api/technician/jobs/:jobId/status   body: { status, note, price }
+// price is only needed when the status is Completed
 router.post('/jobs/:jobId/status', async (req, res) => {
   const { status, note } = req.body;
-  const [results] = await pool.query('CALL sp_AddStatusUpdate(?, ?, ?, ?)', [
+  const price =
+    req.body.price === undefined || req.body.price === null || req.body.price === '' ? null : Number(req.body.price);
+  if (price !== null && !(price >= 0 && price <= 999999.99)) {
+    return res.status(400).json({ error: 'Enter a valid amount to charge.' });
+  }
+  const [results] = await pool.query('CALL sp_AddStatusUpdate(?, ?, ?, ?, ?)', [
     req.user.id,
     req.params.jobId,
     status,
     note || null,
+    price,
   ]);
   res.status(201).json(results[0][0]);
 });

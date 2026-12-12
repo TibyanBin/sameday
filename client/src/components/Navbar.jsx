@@ -7,6 +7,7 @@ const LINKS = {
     { to: '/customer', label: 'My requests', end: true },
     { to: '/customer/requests/new', label: 'Report a problem' },
     { to: '/customer/profile', label: 'Profile' },
+    { to: '/customer/help', label: 'Help' },
   ],
   technician: [
     { to: '/technician', label: 'Job feed', end: true },

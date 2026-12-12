@@ -14,6 +14,7 @@ function StatusForm({ job, onPosted }) {
 
   const [status, setStatus] = useState(options[0]);
   const [note, setNote] = useState('');
+  const [price, setPrice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -23,11 +24,19 @@ function StatusForm({ job, onPosted }) {
       setError('Record the fault side before completing the job.');
       return;
     }
-    if (status === 'Completed' && !window.confirm('Mark this job as completed? This cannot be undone.')) return;
+    if (
+      status === 'Completed' &&
+      !window.confirm(`Mark this job as completed and charge $${Number(price).toFixed(2)}? This cannot be undone.`)
+    )
+      return;
     setError('');
     setSaving(true);
     try {
-      await api.post(`/technician/jobs/${job.JobID}/status`, { status, note });
+      await api.post(`/technician/jobs/${job.JobID}/status`, {
+        status,
+        note,
+        price: status === 'Completed' ? price : undefined,
+      });
       setNote('');
       onPosted();
     } catch (err) {
@@ -53,6 +62,20 @@ function StatusForm({ job, onPosted }) {
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} />
         </label>
       </div>
+      {status === 'Completed' && (
+        <label>
+          Amount to charge ($)
+          <input
+            type="number"
+            min="0"
+            max="999999.99"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            required
+          />
+        </label>
+      )}
       {error && <p className="error">{error}</p>}
       <button type="submit" disabled={saving}>
         {saving ? 'Posting...' : 'Post update'}
@@ -137,6 +160,13 @@ export default function JobDetail() {
         </h1>
         <StatusBadge status={job.Status} />
       </div>
+      {job.Status === 'Cancelled' && (
+        <p className="muted">
+          {job.cancelledByAdmin
+            ? 'A SameDay administrator cancelled this request. No further work is needed.'
+            : 'The customer cancelled this request. No further work is needed.'}
+        </p>
+      )}
 
       <div className="detail-grid">
         <section className="card">
@@ -150,16 +180,6 @@ export default function JobDetail() {
           <p>Accepted: {formatDate(job.AcceptedAt)}</p>
           <p>Fault is usually on the {job.TypicalSide.toLowerCase()} side</p>
           <FaultSide job={job} onSaved={loadJob} />
-          {job.photos.length > 0 && (
-            <>
-              <h3>Photos</h3>
-              <ul>
-                {job.photos.map((photo) => (
-                  <li key={photo}>{photo}</li>
-                ))}
-              </ul>
-            </>
-          )}
         </section>
 
         <section className="card">
@@ -210,6 +230,20 @@ export default function JobDetail() {
         )}
         {job.Status === 'Claimed' && <StatusForm key={job.updates.length} job={job} onPosted={loadJob} />}
       </section>
+
+      {job.Status === 'Completed' && job.Price !== null && (
+        <section className="card">
+          <h2>Payment</h2>
+          <p>Charged: ${job.Price}</p>
+          {job.PaidAt ? (
+            <p>
+              Paid by {job.PaymentMethod} on {formatDate(job.PaidAt)}
+            </p>
+          ) : (
+            <p className="muted">Waiting for the customer to pay.</p>
+          )}
+        </section>
+      )}
     </main>
   );
 }

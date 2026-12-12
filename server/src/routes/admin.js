@@ -76,10 +76,11 @@ router.get('/reports', async (req, res) => {
 // these routes add, edit and delete.
 // ---------------------------------------------------------------------
 
-// Showing better messages for "still in use" (1451) and "duplicate" (1062) MySQL errors.
+// Showing better messages for "still in use" (1451), "duplicate" (1062) and "missing skill" (1452) MySQL errors.
 function catalogError(err, res, inUseMessage) {
   if (err.errno === 1451) return res.status(400).json({ error: inUseMessage });
   if (err.errno === 1062) return res.status(400).json({ error: 'That name or code already exists.' });
+  if (err.errno === 1452) return res.status(400).json({ error: 'A chosen skill no longer exists. Reload the page.' });
   throw err;
 }
 

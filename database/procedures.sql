@@ -209,7 +209,7 @@ BEGIN
 
     SELECT sr.RequestID, sr.Status, sr.Priority, sr.CreatedAt, sr.PreferredTime, sr.Description,
            c.Name AS Category, a.Street, a.Unit, a.City, a.Province, a.PostalCode,
-           j.JobID, j.AcceptedAt, j.FaultSide,
+           j.JobID, j.AcceptedAt, j.FaultSide, j.Price,
            u.FirstName AS TechFirstName, u.LastName AS TechLastName,
            (SELECT GROUP_CONCAT(Phone SEPARATOR ', ') FROM USER_PHONE WHERE UserID = j.TechnicianID) AS TechPhones,
            tr.AvgRating, tr.NumReviews,
@@ -276,23 +276,26 @@ BEGIN
 END $$
 
 -- Record my payment for a completed job (once per job).
+-- The amount is the price the technician set when completing the job.
 DROP PROCEDURE IF EXISTS sp_RecordPayment $$
-CREATE PROCEDURE sp_RecordPayment(IN p_CustomerID INT, IN p_RequestID INT,
-                                  IN p_Amount DECIMAL(8,2), IN p_Method VARCHAR(15))
+CREATE PROCEDURE sp_RecordPayment(IN p_CustomerID INT, IN p_RequestID INT, IN p_Method VARCHAR(15))
 BEGIN
     DECLARE v_JobID INT;
+    DECLARE v_Price DECIMAL(8,2);
     DECLARE EXIT HANDLER FOR 1062
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Payment has already been recorded.';
 
-    SET v_JobID = (SELECT j.JobID FROM JOB j
-                     JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
-                    WHERE sr.RequestID = p_RequestID AND sr.CustomerID = p_CustomerID);
+    SELECT j.JobID, j.Price INTO v_JobID, v_Price
+    FROM JOB j
+    JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
+    WHERE sr.RequestID = p_RequestID AND sr.CustomerID = p_CustomerID;
+
     IF v_JobID IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No job found for this request.';
     END IF;
 
     -- trg_payment_before_insert checks the job is completed
-    INSERT INTO PAYMENT (Amount, Method, JobID) VALUES (p_Amount, p_Method, v_JobID);
+    INSERT INTO PAYMENT (Amount, Method, JobID) VALUES (v_Price, p_Method, v_JobID);
 END $$
 
 -- Review the technician for a completed job (once per job).
@@ -367,7 +370,7 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Request not found.';
     END IF;
     IF v_Status = 'Cancelled' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request was cancelled by the customer.';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request was cancelled.';
     END IF;
     IF v_Status <> 'Open' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request has already been claimed.';
@@ -423,8 +426,8 @@ BEGIN
     ORDER BY sr.Status = 'Claimed' DESC, j.AcceptedAt DESC;
 END $$
 
--- One job for the technician who has it. Returns three result sets:
--- the job with its request, customer and address; the status updates; the photos.
+-- One job for the technician who has it. Returns two result sets:
+-- the job with its request, customer and address; and the status updates.
 DROP PROCEDURE IF EXISTS sp_GetJobDetail $$
 CREATE PROCEDURE sp_GetJobDetail(IN p_TechnicianID INT, IN p_JobID INT)
 BEGIN
@@ -432,35 +435,33 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Job not found.';
     END IF;
 
-    SELECT j.JobID, j.AcceptedAt, j.FaultSide,
+    SELECT j.JobID, j.AcceptedAt, j.FaultSide, j.Price,
            sr.RequestID, sr.Status, sr.CreatedAt, sr.Description, sr.PreferredTime, sr.Priority,
            c.Name AS Category, c.TypicalSide,
            u.FirstName, u.LastName, u.Email,
            (SELECT GROUP_CONCAT(Phone SEPARATOR ', ') FROM USER_PHONE WHERE UserID = u.UserID) AS Phones,
-           a.Street, a.Unit, a.City, a.Province, a.PostalCode
+           a.Street, a.Unit, a.City, a.Province, a.PostalCode,
+           p.Method AS PaymentMethod, p.PaidAt
     FROM JOB j
     JOIN SERVICE_REQUEST sr ON sr.RequestID = j.RequestID
     JOIN CATEGORY c         ON c.CategoryID = sr.CategoryID
     JOIN ADDRESS a          ON a.CustomerID = sr.CustomerID AND a.AddressNo = sr.AddressNo
     JOIN USER u             ON u.UserID = sr.CustomerID
+    LEFT JOIN PAYMENT p     ON p.JobID = j.JobID
     WHERE j.JobID = p_JobID;
 
     SELECT UpdateNo, UpdateStatus, UpdatedAt, Note
     FROM STATUS_UPDATE
     WHERE JobID = p_JobID
     ORDER BY UpdateNo;
-
-    SELECT p.Photo
-    FROM REQUEST_PHOTO p
-    JOIN JOB j ON j.RequestID = p.RequestID
-    WHERE j.JobID = p_JobID;
 END $$
 
 -- Post the next status update on one of my jobs. Updates can't go backwards
 -- (e.g. En route after In progress), but In progress can be posted more than once.
+-- p_Price is what the technician charges and is only used (and required) for Completed.
 DROP PROCEDURE IF EXISTS sp_AddStatusUpdate $$
 CREATE PROCEDURE sp_AddStatusUpdate(IN p_TechnicianID INT, IN p_JobID INT,
-                                    IN p_Status VARCHAR(15), IN p_Note VARCHAR(255))
+                                    IN p_Status VARCHAR(15), IN p_Note VARCHAR(255), IN p_Price DECIMAL(8,2))
 BEGIN
     DECLARE v_JobID INT;
     DECLARE v_Latest VARCHAR(15);
@@ -501,6 +502,13 @@ BEGIN
     END IF;
     IF p_Status = 'Completed' AND (SELECT FaultSide FROM JOB WHERE JobID = p_JobID) IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Record the fault side before completing the job.';
+    END IF;
+    IF p_Status = 'Completed' AND (p_Price IS NULL OR p_Price < 0) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Enter the amount to charge before completing the job.';
+    END IF;
+
+    IF p_Status = 'Completed' THEN
+        UPDATE JOB SET Price = p_Price WHERE JobID = p_JobID;
     END IF;
 
     SELECT COALESCE(MAX(UpdateNo), 0) + 1 INTO v_NextNo FROM STATUS_UPDATE WHERE JobID = p_JobID;

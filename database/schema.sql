@@ -194,14 +194,6 @@ CREATE TABLE SERVICE_REQUEST (
     CHECK (Priority IN ('Low', 'Medium', 'High'))
 );
 
--- Multivalued attribute: photos (stored as file paths, not the images)
-CREATE TABLE REQUEST_PHOTO (
-    RequestID  INT          NOT NULL,
-    Photo      VARCHAR(255) NOT NULL,
-    PRIMARY KEY (RequestID, Photo),
-    FOREIGN KEY (RequestID) REFERENCES SERVICE_REQUEST(RequestID) ON DELETE CASCADE
-);
-
 -- Which technicians were notified about which request, and when
 CREATE TABLE NOTIFIED (
     RequestID     INT      NOT NULL,
@@ -239,11 +231,13 @@ CREATE TABLE JOB (
     JobID         INT AUTO_INCREMENT PRIMARY KEY,
     AcceptedAt    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FaultSide     VARCHAR(10) NULL,
+    Price         DECIMAL(8,2) NULL,              -- what the technician charged, set when completing
     RequestID     INT         NOT NULL UNIQUE,    -- UNIQUE = one job per request
     TechnicianID  INT         NOT NULL,
     FOREIGN KEY (RequestID)    REFERENCES SERVICE_REQUEST(RequestID),
     FOREIGN KEY (TechnicianID) REFERENCES TECHNICIAN(UserID),
-    CHECK (FaultSide IN ('Customer', 'Provider'))
+    CHECK (FaultSide IN ('Customer', 'Provider')),
+    CHECK (Price >= 0)
 );
 
 -- Weak entity owned by JOB: progress updates numbered 1, 2, 3...

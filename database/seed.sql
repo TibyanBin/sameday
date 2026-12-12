@@ -225,12 +225,6 @@ INSERT INTO SERVICE_REQUEST (RequestID, Status, CreatedAt, Description, Preferre
 (6, 'Open', '2026-11-15 11:20:00', 'Wi-Fi drops upstairs (duplicate request)',           '2026-11-16 18:00:00', 'Low',    3, 2, 1),
 (7, 'Open', '2026-11-15 18:05:00', 'Need ethernet run to the home office',               '2026-11-16 09:00:00', 'Medium', 6, 1, 3);
 
-INSERT INTO REQUEST_PHOTO (RequestID, Photo) VALUES
-(3, 'uploads/requests/3/fibre_box_front.jpg'),
-(3, 'uploads/requests/3/fibre_box_cable.jpg'),
-(4, 'uploads/requests/4/router_lights.jpg'),
-(7, 'uploads/requests/7/office_wall.jpg');
-
 -- Technicians who matched each request (zone + all required skills + verified)
 INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt) VALUES
 (1, 8, '2026-10-20 12:58:05'),
@@ -248,12 +242,12 @@ INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt) VALUES
 -- Claims: inserting a JOB marks its request Claimed (trg_job_after_insert).
 -- Job 4 is first claimed by Sofia (8); an admin reassigns it below.
 -- ---------------------------------------------------------------------
-INSERT INTO JOB (JobID, AcceptedAt, FaultSide, RequestID, TechnicianID) VALUES
-(1, '2026-10-20 13:05:00', 'Customer', 1, 9),
-(2, '2026-11-02 09:22:00', 'Customer', 2, 7),
-(3, '2026-11-05 10:48:00', 'Provider', 3, 8),
-(4, '2026-11-14 15:40:00', NULL,       4, 8),
-(5, '2026-11-15 10:02:00', NULL,       5, 7);
+INSERT INTO JOB (JobID, AcceptedAt, FaultSide, Price, RequestID, TechnicianID) VALUES
+(1, '2026-10-20 13:05:00', 'Customer', 60.00,  1, 9),
+(2, '2026-11-02 09:22:00', 'Customer', 85.00,  2, 7),
+(3, '2026-11-05 10:48:00', 'Provider', 120.00, 3, 8),
+(4, '2026-11-14 15:40:00', NULL,       NULL,   4, 8),
+(5, '2026-11-15 10:02:00', NULL,       NULL,   5, 7);
 
 -- Admin Priya (1) reassigns request 4 from Sofia (8) to Ethan (9)
 UPDATE JOB SET TechnicianID = 9 WHERE JobID = 4;

@@ -126,11 +126,21 @@ router.post('/requests', async (req, res) => {
   res.status(201).json(results[0][0]);
 });
 
+// True if an administrator cancelled this request (logged in INTERVENES).
+async function cancelledByAdmin(requestId) {
+  const [rows] = await pool.query("SELECT 1 FROM INTERVENES WHERE RequestID = ? AND ActionType = 'Cancel' LIMIT 1", [
+    requestId,
+  ]);
+  return rows.length > 0;
+}
+
 // GET /api/customer/requests/:id   one request with job, updates and technician
 router.get('/requests/:id', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetMyRequestDetail(?, ?)', [req.user.id, req.params.id]);
+  const request = results[0][0];
   res.json({
-    ...results[0][0],
+    ...request,
+    cancelledByAdmin: request?.Status === 'Cancelled' && (await cancelledByAdmin(request.RequestID)),
     updates: results[1],
     skills: results[2].map((row) => row.SkillName),
   });
@@ -142,19 +152,15 @@ router.post('/requests/:id/cancel', async (req, res) => {
   res.json({ cancelled: true });
 });
 
-// POST /api/customer/requests/:id/payment   body: { amount, method }
+// POST /api/customer/requests/:id/payment   body: { method }  (the amount is the technician's price)
 router.post('/requests/:id/payment', async (req, res) => {
-  const amount = Number(req.body.amount);
   const { method } = req.body;
 
-  if (!(amount >= 0 && amount <= 999999.99)) {
-    return res.status(400).json({ error: 'Enter a valid amount.' });
-  }
   if (!['Credit card', 'Debit', 'Cash', 'E-transfer'].includes(method)) {
     return res.status(400).json({ error: 'Choose a payment method.' });
   }
 
-  await pool.query('CALL sp_RecordPayment(?, ?, ?, ?)', [req.user.id, req.params.id, amount, method]);
+  await pool.query('CALL sp_RecordPayment(?, ?, ?)', [req.user.id, req.params.id, method]);
   res.status(201).json({ saved: true });
 });
 

@@ -14,6 +14,10 @@ const pool = mysql.createPool({
   allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   waitForConnections: true,
   connectionLimit: 10,
+  // Return DATE/DATETIME columns as plain text ("2026-11-16 08:30:00") instead
+  // of converting them with Node's time zone. Node's time zone data can differ
+  // from MySQL's and the browser's, which showed every time an hour off.
+  dateStrings: true,
 });
 
 export default pool;

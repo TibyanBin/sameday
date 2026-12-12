@@ -45,8 +45,9 @@ export default function TechHelp() {
           </p>
           <p>
             Before completing a job you have to record the fault side. Choose customer side if the problem was inside
-            the home (their wiring or equipment) and provider side if it was the network outside. Completing a job can't
-            be undone.
+            the home (their wiring or equipment) and provider side if it was the network outside. When you mark the job
+            Completed, enter the amount you are charging. The customer pays that amount, and you can see on the job when
+            they have paid. Completing a job can't be undone.
           </p>
         </section>
 
