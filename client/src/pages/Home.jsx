@@ -12,7 +12,7 @@ export default function Home() {
     <main className="page">
       <section className="hero">
         <h1>Why wait days? Get it fixed SameDay.</h1>
-        <p className="muted">
+        <p className="muted lead">
           Report a home internet, TV or landline problem in a few clicks. Verified technicians in your area with the
           right skills are notified right away, and the first one available takes the job.
         </p>
