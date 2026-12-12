@@ -17,7 +17,8 @@ router.get('/skills', async (req, res) => {
   res.json(rows);
 });
 
-// GET /api/lookup/categories   (each category includes the skills it requires)
+// GET /api/lookup/categories   (each category includes the skills it requires;
+// categories that need no skills, like Other, come last)
 router.get('/categories', async (req, res) => {
   const [rows] = await pool.query(
     `SELECT c.CategoryID, c.Name, c.Description, c.TypicalSide,
@@ -25,7 +26,7 @@ router.get('/categories', async (req, res) => {
        FROM CATEGORY c
        LEFT JOIN REQUIRES r ON r.CategoryID = c.CategoryID
        LEFT JOIN SKILL    s ON s.SkillID    = r.SkillID
-      ORDER BY c.Name, s.SkillName`
+      ORDER BY NOT EXISTS (SELECT 1 FROM REQUIRES r2 WHERE r2.CategoryID = c.CategoryID), c.Name, s.SkillName`
   );
 
   const byId = new Map();

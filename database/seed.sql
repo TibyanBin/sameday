@@ -166,7 +166,8 @@ INSERT INTO CATEGORY (CategoryID, Name, Description, TypicalSide) VALUES
 (2, 'Modem / router issue', 'Modem or router not powering on, rebooting or dropping',  'Customer'),
 (3, 'In-home wiring issue', 'Damaged or missing coax / ethernet wiring inside the home','Customer'),
 (4, 'Fibre drop issue',     'Damaged fibre line between the street and the home',      'Provider'),
-(5, 'Copper line fault',    'Disconnected, damaged or stolen copper phone line',       'Provider');
+(5, 'Copper line fault',    'Disconnected, damaged or stolen copper phone line',       'Provider'),
+(6, 'Other',                'Something not listed. Describe it and any technician in your area can take it.', NULL);
 
 INSERT INTO SKILL (SkillID, SkillName, Description) VALUES
 (1, 'Wi-Fi configuration', 'Router placement, mesh setup, channel and band tuning'),
@@ -182,7 +183,7 @@ INSERT INTO REQUIRES (CategoryID, SkillID) VALUES
 (3, 3),
 (3, 6),   -- in-home wiring needs two skills
 (4, 4),
-(5, 5);
+(5, 5);   -- 'Other' requires no skills, so every technician in the zone matches it
 
 -- ---------------------------------------------------------------------
 -- Technician skills and service zones

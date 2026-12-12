@@ -149,6 +149,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM CATEGORY WHERE CategoryID = p_CategoryID) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Choose a problem category.';
     END IF;
+    -- a category with no required skills (like Other) only makes sense with a description
+    IF NOT EXISTS (SELECT 1 FROM REQUIRES WHERE CategoryID = p_CategoryID)
+       AND NULLIF(TRIM(p_Description), '') IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Describe the problem so technicians know what it is.';
+    END IF;
     IF p_PreferredTime < NOW() - INTERVAL 5 MINUTE THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The preferred time can''t be in the past.';
     END IF;
