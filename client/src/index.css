@@ -273,32 +273,24 @@ button.secondary:hover:not(:disabled),
   font-weight: 500;
 }
 
+/* Wordmark logo: the name in lowercase with an orange dot */
 .brand {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  align-items: baseline;
+  gap: 3px;
   font-family: var(--display);
-  font-weight: 800;
-  font-size: 1.3rem;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  font-size: 1.45rem;
+  letter-spacing: -0.04em;
   color: white !important;
 }
 
-.brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--accent);
-  display: grid;
-  place-items: center;
-}
-
-.brand-mark::after {
+.brand::after {
   content: '';
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  border: 2.5px solid var(--ink);
+  background: var(--accent);
 }
 
 .nav-links {

@@ -37,8 +37,7 @@ export default function Navbar() {
     <header className="navbar">
       <div className="navbar-inner">
         <Link to={user ? HOME_BY_ROLE[user.role] : '/'} className="brand">
-          <span className="brand-mark" />
-          SameDay
+          sameday
         </Link>
 
         {user && (
