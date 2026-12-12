@@ -178,7 +178,7 @@ export default function JobDetail() {
           <p>Preferred time: {formatDate(job.PreferredTime)}</p>
           <p>Posted: {formatDate(job.CreatedAt)}</p>
           <p>Accepted: {formatDate(job.AcceptedAt)}</p>
-          <p>Fault is usually on the {job.TypicalSide.toLowerCase()} side</p>
+          {job.TypicalSide && <p>Fault is usually on the {job.TypicalSide.toLowerCase()} side</p>}
           <FaultSide job={job} onSaved={loadJob} />
         </section>
 

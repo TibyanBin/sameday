@@ -107,7 +107,7 @@ function CategorySection() {
       setForm({
         name: c.Name,
         description: c.Description || '',
-        typicalSide: c.TypicalSide,
+        typicalSide: c.TypicalSide || '',
         skillIds: c.RequiredSkills.map((s) => s.SkillID),
       });
     }
@@ -177,8 +177,12 @@ function CategorySection() {
                   <strong>{c.Name}</strong>
                   {c.Description && <div className="muted">{c.Description}</div>}
                 </td>
-                <td>{c.TypicalSide} side</td>
-                <td>{c.RequiredSkills.map((s) => s.SkillName).join(', ')}</td>
+                <td>{c.TypicalSide ? `${c.TypicalSide} side` : 'Not known'}</td>
+                <td>
+                  {c.RequiredSkills.length > 0
+                    ? c.RequiredSkills.map((s) => s.SkillName).join(', ')
+                    : 'None (any technician)'}
+                </td>
                 <td>
                   <RowActions
                     confirming={deletingId === c.CategoryID}
@@ -211,10 +215,12 @@ function CategorySection() {
             <select value={form.typicalSide} onChange={(e) => update('typicalSide', e.target.value)}>
               <option value="Customer">Customer side</option>
               <option value="Provider">Provider side</option>
+              <option value="">Not known</option>
             </select>
           </label>
           <fieldset>
             <legend>Required skills</legend>
+            <p className="muted">Leave all unticked to offer it to every technician in the zone.</p>
             {skills.map((s) => (
               <label key={s.SkillID} className="inline">
                 <input
