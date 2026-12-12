@@ -95,8 +95,8 @@ export default function JobFeed() {
             </div>
             <p>{r.Description}</p>
             <p className="muted">
-              {r.City}, {r.ZoneCode} · Preferred: {formatDate(r.PreferredTime)} · Usually {r.TypicalSide.toLowerCase()}{' '}
-              side
+              {r.City}, {r.ZoneCode} · Preferred: {formatDate(r.PreferredTime)}
+              {r.TypicalSide && ` · Usually ${r.TypicalSide.toLowerCase()} side`}
             </p>
             <p className="muted">Posted {formatDate(r.CreatedAt)}</p>
             <button onClick={() => handleClaim(r.RequestID)} disabled={claimingId !== null}>

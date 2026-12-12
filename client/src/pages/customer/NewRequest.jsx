@@ -58,6 +58,8 @@ export default function NewRequest() {
   }
 
   const category = categories.find((c) => String(c.CategoryID) === categoryId);
+  // a category with no required skills (like Other) goes to any technician, who needs to know what's wrong
+  const needsDescription = category?.RequiredSkills.length === 0;
 
   return (
     <main className="page">
@@ -107,8 +109,14 @@ export default function NewRequest() {
             </label>
           </div>
           <label>
-            Description (optional)
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={3} />
+            {needsDescription ? 'Describe the problem' : 'Description (optional)'}
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={500}
+              rows={3}
+              required={needsDescription}
+            />
           </label>
           {error && <p className="error">{error}</p>}
           <button type="submit" disabled={saving}>

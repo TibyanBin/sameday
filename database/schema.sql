@@ -131,7 +131,7 @@ CREATE TABLE CATEGORY (
     CategoryID   INT AUTO_INCREMENT PRIMARY KEY,
     Name         VARCHAR(50)  NOT NULL UNIQUE,
     Description  VARCHAR(255) NULL,
-    TypicalSide  VARCHAR(10)  NOT NULL,           -- where the fault usually is
+    TypicalSide  VARCHAR(10)  NULL,               -- where the fault usually is (NULL = not known)
     CHECK (TypicalSide IN ('Customer', 'Provider'))
 );
 

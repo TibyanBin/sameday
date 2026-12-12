@@ -86,14 +86,17 @@ function catalogError(err, res, inUseMessage) {
 
 function categoryProblem(b) {
   if (!b.name?.trim()) return 'Category name is required.';
-  if (!['Customer', 'Provider'].includes(b.typicalSide)) return 'Typical side must be Customer or Provider.';
-  if (!Array.isArray(b.skillIds) || b.skillIds.length === 0) return 'Choose at least one required skill.';
+  if (b.typicalSide && !['Customer', 'Provider'].includes(b.typicalSide))
+    return 'Typical side must be Customer or Provider.';
+  if (!Array.isArray(b.skillIds)) return 'Required skills must be a list.';
   return null;
 }
 
 // Replace a category's required skills (call inside a transaction).
 async function saveRequiredSkills(conn, categoryId, skillIds) {
   await conn.query('DELETE FROM REQUIRES WHERE CategoryID = ?', [categoryId]);
+  // no skills means any technician in the zone can take it
+  if (skillIds.length === 0) return;
   await conn.query('INSERT INTO REQUIRES (CategoryID, SkillID) VALUES ?', [
     skillIds.map((skillId) => [categoryId, skillId]),
   ]);
@@ -110,7 +113,7 @@ router.post('/categories', async (req, res) => {
     await conn.beginTransaction();
     const [result] = await conn.query(
       'INSERT INTO CATEGORY (Name, Description, TypicalSide) VALUES (?, ?, ?)',
-      [b.name.trim(), b.description?.trim() || null, b.typicalSide]
+      [b.name.trim(), b.description?.trim() || null, b.typicalSide || null]
     );
     await saveRequiredSkills(conn, result.insertId, b.skillIds);
     await conn.commit();
@@ -134,7 +137,7 @@ router.put('/categories/:id', async (req, res) => {
     await conn.beginTransaction();
     const [result] = await conn.query(
       'UPDATE CATEGORY SET Name = ?, Description = ?, TypicalSide = ? WHERE CategoryID = ?',
-      [b.name.trim(), b.description?.trim() || null, b.typicalSide, req.params.id]
+      [b.name.trim(), b.description?.trim() || null, b.typicalSide || null, req.params.id]
     );
     if (result.affectedRows === 0) {
       await conn.rollback();

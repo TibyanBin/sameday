@@ -37,7 +37,7 @@ export default function Navbar() {
     <header className="navbar">
       <div className="navbar-inner">
         <Link to={user ? HOME_BY_ROLE[user.role] : '/'} className="brand">
-          SameDay
+          sameday
         </Link>
 
         {user && (
@@ -54,7 +54,8 @@ export default function Navbar() {
           {user ? (
             <>
               <span className="muted">
-                {user.firstName} · {user.role}
+                {user.firstName}
+                <span className="role-chip">{user.role}</span>
               </span>
               <button className="secondary" onClick={handleLogout}>
                 Log out
