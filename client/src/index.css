@@ -398,14 +398,6 @@ button.secondary:hover:not(:disabled),
 .badge-red { background: #ffeceb; color: #b42318; }
 .badge-gray { background: #eff0f3; color: #4b5263; }
 
-/* Placeholder pages */
-.placeholder-box {
-  border: 2px dashed var(--line-strong);
-  border-radius: var(--radius);
-  padding: 18px 22px;
-  background: var(--surface);
-}
-
 /* Home page */
 .hero {
   max-width: 640px;
