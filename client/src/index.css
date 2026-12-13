@@ -685,4 +685,10 @@ button.secondary:hover:not(:disabled),
   .navbar-inner {
     gap: 12px;
   }
+
+  /* wide tables scroll on their own instead of the whole page */
+  .table {
+    display: block;
+    overflow-x: auto;
+  }
 }

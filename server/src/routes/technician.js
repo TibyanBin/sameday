@@ -56,7 +56,14 @@ router.get('/jobs/:jobId', async (req, res) => {
 // POST /api/technician/jobs/:jobId/status   body: { status, note, price }
 // price only matters for Completed
 router.post('/jobs/:jobId/status', async (req, res) => {
-  const { status, note } = req.body;
+  const { status } = req.body;
+  const note = String(req.body.note ?? '').trim();
+  if (!['En route', 'In progress', 'Completed'].includes(status)) {
+    return res.status(400).json({ error: 'Status must be En route, In progress or Completed.' });
+  }
+  if (note.length > 255) {
+    return res.status(400).json({ error: 'The note can be at most 255 characters.' });
+  }
   const price =
     req.body.price === undefined || req.body.price === null || req.body.price === '' ? null : Number(req.body.price);
   if (price !== null && !(price >= 0 && price <= 999999.99)) {
@@ -74,8 +81,9 @@ router.post('/jobs/:jobId/status', async (req, res) => {
 
 // PATCH /api/technician/jobs/:jobId/fault-side   body: { faultSide: 'Customer' | 'Provider' }
 router.patch('/jobs/:jobId/fault-side', async (req, res) => {
-  await pool.query('CALL sp_SetFaultSide(?, ?, ?)', [req.user.id, req.params.jobId, req.body.faultSide || null]);
-  res.json({ faultSide: req.body.faultSide });
+  const faultSide = req.body.faultSide ? String(req.body.faultSide) : null;
+  await pool.query('CALL sp_SetFaultSide(?, ?, ?)', [req.user.id, req.params.jobId, faultSide]);
+  res.json({ faultSide });
 });
 
 // GET /api/technician/profile
@@ -93,14 +101,20 @@ router.get('/profile', async (req, res) => {
 // PUT /api/technician/profile   body: { firstName, lastName, yearsExperience, businessName, hourlyRate, phones }
 router.put('/profile', async (req, res) => {
   const b = req.body;
+  // NaN would break the SQL, so anything that isn't a number becomes null
+  const toNumber = (value) => (value === '' || value === null || !Number.isFinite(Number(value)) ? null : Number(value));
+  const phones = (Array.isArray(b.phones) ? b.phones : []).map((p) => String(p).trim());
+  if (phones.some((p) => p.length > 20)) {
+    return res.status(400).json({ error: 'Phone numbers can be at most 20 characters.' });
+  }
   await pool.query('CALL sp_UpdateTechDetails(?, ?, ?, ?, ?, ?, ?)', [
     req.user.id,
-    b.firstName,
-    b.lastName,
-    Number(b.yearsExperience),
-    b.businessName || null,
-    b.hourlyRate || null,
-    JSON.stringify(Array.isArray(b.phones) ? b.phones : []),
+    String(b.firstName ?? ''),
+    String(b.lastName ?? ''),
+    toNumber(b.yearsExperience),
+    b.businessName ? String(b.businessName) : null,
+    toNumber(b.hourlyRate),
+    JSON.stringify(phones),
   ]);
   res.json({ ok: true });
 });
@@ -108,20 +122,24 @@ router.put('/profile', async (req, res) => {
 // PUT /api/technician/profile/skills   body: { skills: [{ skillId, certifiedOn }] }
 router.put('/profile/skills', async (req, res) => {
   const skills = Array.isArray(req.body.skills) ? req.body.skills : [];
+  if (skills.some((s) => !Number.isInteger(Number(s?.skillId)))) {
+    return res.status(400).json({ error: 'One of the selected skills does not exist.' });
+  }
   await pool.query('CALL sp_SetTechSkills(?, ?)', [req.user.id, JSON.stringify(skills)]);
   res.json({ ok: true });
 });
 
 // PUT /api/technician/profile/zones   body: { zones: ['T2N', 'T3A'] }
 router.put('/profile/zones', async (req, res) => {
-  const zones = Array.isArray(req.body.zones) ? req.body.zones : [];
+  const zones = (Array.isArray(req.body.zones) ? req.body.zones : []).map((z) => String(z));
   await pool.query('CALL sp_SetTechZones(?, ?)', [req.user.id, JSON.stringify(zones)]);
   res.json({ ok: true });
 });
 
 // PATCH /api/technician/availability   body: { isAvailable, currentZone }
 router.patch('/availability', async (req, res) => {
-  const { isAvailable, currentZone } = req.body;
+  const { isAvailable } = req.body;
+  const currentZone = req.body.currentZone ? String(req.body.currentZone) : null;
   await pool.query('CALL sp_SetAvailability(?, ?, ?)', [req.user.id, Boolean(isAvailable), currentZone || null]);
   res.json({ isAvailable: Boolean(isAvailable), currentZone: currentZone || null });
 });

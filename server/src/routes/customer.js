@@ -95,11 +95,13 @@ router.get('/requests', async (req, res) => {
 // POST /api/customer/requests   new request, also notifies the matching techs
 // body: { addressNo, categoryId, priority, preferredTime: 'YYYY-MM-DDTHH:MM', description }
 router.post('/requests', async (req, res) => {
-  const { addressNo, categoryId, priority } = req.body;
+  const { priority } = req.body;
+  const addressNo = Number(req.body.addressNo);
+  const categoryId = Number(req.body.categoryId);
   const preferredTime = String(req.body.preferredTime ?? '');
   const description = String(req.body.description ?? '').trim();
 
-  if (!addressNo || !categoryId) {
+  if (!Number.isInteger(addressNo) || !Number.isInteger(categoryId) || !addressNo || !categoryId) {
     return res.status(400).json({ error: 'Choose a category and an address.' });
   }
   if (!['Low', 'Medium', 'High'].includes(priority)) {
