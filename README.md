@@ -248,7 +248,7 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 - **No photos.** Customers can't attach photos of the problem. Uploading and storing image files needs file storage outside the database, which didn't make sense for a web app of this scope, so it was left out. Customers describe the problem in the request instead.
 - **No email or text notifications.** Matching technicians see new requests in their feed, but nothing is sent to them.
 - **Payments are recorded, not processed.** The app saves the amount and payment method. No card is charged.
-- **Manual carrier checks.** An administrator approves carrier technicians by hand. The app can't check an employee number with the carrier.
+- **Carrier technicians aren't truly verified.** A carrier technician enters their carrier and employee number when they sign up, but the app can't confirm that the number is real or that the person works there. Carriers like Telus and Rogers don't offer a public way to look up their employees, and we don't have access to their staff records. An administrator approves these accounts by hand, based only on what the technician entered.
 - **Skills aren't re-checked.** Skills are reviewed when a technician is approved. Skills added later count without another review.
 - **Updates every 30 seconds.** Pages refresh on a timer, so changes don't show up instantly.
 - **Runs locally only.** The app is set up to run on your own computer and isn't deployed anywhere.
