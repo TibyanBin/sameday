@@ -25,9 +25,7 @@ import ManageRequests from './pages/admin/ManageRequests.jsx';
 import ManageCatalog from './pages/admin/ManageCatalog.jsx';
 import Reports from './pages/admin/Reports.jsx';
 
-// Every page in the app. Each role's pages are only reachable by that role.
-// To add a page: create it in pages/<role>/, add a <Route> below, and add a
-// link in components/Navbar.jsx.
+// All the routes. Each role can only open its own pages
 export default function App() {
   return (
     <Routes>

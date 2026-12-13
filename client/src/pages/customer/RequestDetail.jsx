@@ -81,7 +81,7 @@ function ReviewForm({ id, onSaved }) {
 
 export default function RequestDetail() {
   const { id } = useParams();
-  const { state } = useLocation(); // set right after submitting a new request
+  const { state } = useLocation(); // set when we just came from submitting
   const [request, setRequest] = useState(null);
   const [error, setError] = useState('');
   const [cancelError, setCancelError] = useState('');
@@ -97,7 +97,7 @@ export default function RequestDetail() {
     loadRequest();
   }, [id]);
 
-  // While the request is still active, check for technician updates every 30 seconds
+  // refresh every 30s while the request is active
   const active = request?.Status === 'Open' || request?.Status === 'Claimed';
   useEffect(() => {
     if (!active) return;

@@ -16,7 +16,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Health check: proves the server is up and can reach the SameDay database.
+// quick check that the server is running and can talk to MySQL
 app.get('/api/health', async (req, res) => {
   try {
     const [rows] = await pool.query(
@@ -36,13 +36,13 @@ app.use('/api/customer', customerRoutes);
 app.use('/api/technician', technicianRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Unknown /api URL
+// 404 for anything else under /api
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `No API route for ${req.method} ${req.originalUrl}` });
 });
 
-// Any error thrown in a route ends up here. A trigger's SIGNAL message
-// (SQLSTATE 45000) is a business-rule error, so show it to the user.
+// errors from the routes end up here. 45000 is our own SIGNAL from a
+// trigger/procedure so the message is safe to show on the page
 app.use((err, req, res, next) => {
   if (err.sqlState === '45000') {
     return res.status(400).json({ error: err.sqlMessage });

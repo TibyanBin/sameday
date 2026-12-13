@@ -2,18 +2,17 @@ import { Router } from 'express';
 import pool from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 
-// All routes in this file are under /api/admin and only work for a
-// logged-in administrator. The admin's UserID is req.user.id.
+// /api/admin routes, admins only. req.user.id is their UserID
 const router = Router();
 router.use(requireRole('admin'));
 
-// GET /api/admin   (placeholder: confirms the admin API is wired up)
+// GET /api/admin   just a test route
 router.get('/', async (req, res) => {
   const [rows] = await pool.query('SELECT AccessLevel FROM ADMINISTRATOR WHERE UserID = ?', [req.user.id]);
   res.json({ area: 'admin', userId: req.user.id, ready: true, ...rows[0] });
 });
 
-// GET /api/admin/dashboard   headline counts + recent admin actions
+// GET /api/admin/dashboard   counts + last few admin actions
 router.get('/dashboard', async (req, res) => {
   const [results] = await pool.query('CALL sp_AdminDashboard()');
   res.json({ ...results[0][0], recentActions: results[1] });
@@ -39,7 +38,7 @@ router.get('/requests', async (req, res) => {
   res.json(results[0]);
 });
 
-// GET /api/admin/requests/:id/eligible-technicians   for the reassign dropdown
+// GET /api/admin/requests/:id/eligible-technicians   techs for the reassign dropdown
 router.get('/requests/:id/eligible-technicians', async (req, res) => {
   const [results] = await pool.query('CALL sp_ListEligibleTechnicians(?)', [req.params.id]);
   res.json(results[0]);
@@ -58,7 +57,7 @@ router.post('/requests/:id/cancel', async (req, res) => {
 });
 
 
-// GET /api/admin/reports   response times, top technicians and fault sides in one response
+// GET /api/admin/reports   all three reports at once
 router.get('/reports', async (req, res) => {
   const [times] = await pool.query('CALL sp_ReportResponseTimes()');
   const [top] = await pool.query('CALL sp_ReportTopTechnicians(?)', [10]);
@@ -71,10 +70,9 @@ router.get('/reports', async (req, res) => {
 });
 
 
-// Catalog: categories, skills, zones. The lists come from /api/lookup/*;
-// these routes add, edit and delete.
+// Catalogue (categories, skills, zones). Reading them is in lookup.js, this is add/edit/delete
 
-// Showing better messages for "still in use" (1451), "duplicate" (1062) and "missing skill" (1452) MySQL errors.
+// nicer messages for the MySQL errors we expect: 1451 in use, 1062 duplicate, 1452 bad skill
 function catalogError(err, res, inUseMessage) {
   if (err.errno === 1451) return res.status(400).json({ error: inUseMessage });
   if (err.errno === 1062) return res.status(400).json({ error: 'That name or code already exists.' });
@@ -90,7 +88,7 @@ function categoryProblem(b) {
   return null;
 }
 
-// Replace a category's required skills (call inside a transaction).
+// replace the skills a category needs. call this inside a transaction
 async function saveRequiredSkills(conn, categoryId, skillIds) {
   await conn.query('DELETE FROM REQUIRES WHERE CategoryID = ?', [categoryId]);
   // no skills means any technician in the zone can take it

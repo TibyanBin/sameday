@@ -5,8 +5,7 @@ import { signToken, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// Helper: load a user's profile and work out their role.
-// Returns null if the user doesn't exist.
+// get a user and figure out their role. null if they don't exist
 async function loadUser(userId) {
   const [rows] = await pool.query(
     `SELECT u.UserID, u.FirstName, u.LastName, u.Email,
@@ -32,7 +31,7 @@ async function loadUser(userId) {
     lastName: r.LastName,
     email: r.Email,
     role,
-    // Only technicians have a verification status (Pending / Verified / Rejected)
+    // only technicians have a verification status
     ...(role === 'technician' && { verificationStatus: r.VerificationStatus }),
   };
 }
@@ -46,8 +45,7 @@ router.post('/login', async (req, res) => {
 
   const [rows] = await pool.query('SELECT UserID, PasswordHash FROM USER WHERE Email = ?', [email.trim()]);
 
-  // Same message for "no such email" and "wrong password", so the login
-  // form doesn't reveal which emails have accounts.
+  // same message either way so people can't check which emails exist
   const ok = rows.length > 0 && (await bcrypt.compare(password, rows[0].PasswordHash));
   if (!ok) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
@@ -62,17 +60,12 @@ router.post('/login', async (req, res) => {
 });
 
 // POST /api/auth/register
-// Customers and technicians can sign up. Administrators cannot.
-//
-// Shared fields:  role ('customer' | 'technician'), firstName, lastName,
-//                 email, password, phones (array of strings)
-// Customer:       preferredContact ('Email' | 'Phone' | 'SMS')
-// Technician:     techType ('independent' | 'carrier'), yearsExperience,
-//                 zones (array of ZoneCode, at least one),
-//                 skills (array of SkillID),
-//                 businessName + hourlyRate   (independent)
-//                 carrierName  + employeeNo   (carrier)
-// New technicians start as Pending until an administrator reviews them.
+// Sign up as a customer or technician (admins are added in the database).
+// Everyone: role, firstName, lastName, email, password, phones
+// Customers also send preferredContact
+// Technicians send techType, yearsExperience, zones, skills, and either
+// businessName + hourlyRate or carrierName + employeeNo.
+// Technicians start out Pending.
 router.post('/register', async (req, res) => {
   const b = req.body;
   const phones = (b.phones || []).map((p) => String(p).trim()).filter(Boolean);
@@ -170,15 +163,14 @@ router.post('/register', async (req, res) => {
     if (err.code === 'ER_NO_REFERENCED_ROW_2') {
       return res.status(400).json({ error: 'One of the selected zones or skills does not exist.' });
     }
-    throw err; // anything else becomes a 500 (handled in index.js)
+    throw err; // index.js turns this into a 500
   } finally {
     conn.release();
   }
 });
 
-// GET /api/auth/me   (requires login)
-// Returns the logged-in user's profile. The client calls this on page
-// load to restore a saved login.
+// GET /api/auth/me
+// the client calls this when the page loads to stay logged in
 router.get('/me', requireAuth, async (req, res) => {
   const user = await loadUser(req.user.id);
   if (!user) {

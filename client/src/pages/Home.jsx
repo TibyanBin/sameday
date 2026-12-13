@@ -1,7 +1,7 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth, HOME_BY_ROLE } from '../context/AuthContext.jsx';
 
-// Public landing page. Logged-in users go straight to their own home page.
+// landing page. If you are logged in it sends you to your home page
 export default function Home() {
   const { user, loading } = useAuth();
 

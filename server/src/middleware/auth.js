@@ -1,17 +1,16 @@
 import jwt from 'jsonwebtoken';
 
-// How long a login lasts before the user has to sign in again.
+// login expires after this
 const TOKEN_LIFETIME = '7d';
 
-// Create a signed token holding the user's id and role.
+// token has the user id and role in it
 export function signToken(user) {
   return jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
     expiresIn: TOKEN_LIFETIME,
   });
 }
 
-// Require a valid login. Adds req.user = { id, role } for the route to use.
-//   router.get('/something', requireAuth, (req, res) => { req.user.id ... })
+// must be logged in. Puts { id, role } on req.user
 export function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -29,8 +28,7 @@ export function requireAuth(req, res, next) {
   }
 }
 
-// Require a login AND one of the given roles ('customer', 'technician', 'admin').
-//   router.get('/feed', requireRole('technician'), handler)
+// logged in and has one of these roles, e.g. requireRole('technician')
 export function requireRole(...roles) {
   return (req, res, next) => {
     requireAuth(req, res, () => {

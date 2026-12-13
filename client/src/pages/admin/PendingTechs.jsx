@@ -25,7 +25,7 @@ export default function PendingTechs() {
       .finally(() => setLoading(false));
   }
 
-  // Reload whenever the filter changes
+  // reload when the filter changes
   useEffect(() => {
     loadTechs();
   }, [filter]);

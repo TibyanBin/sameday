@@ -1,7 +1,7 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth, HOME_BY_ROLE } from '../context/AuthContext.jsx';
 
-// Links shown for each role. Add a page here when you add its route in App.jsx.
+// nav links for each role
 const LINKS = {
   customer: [
     { to: '/customer', label: 'My requests', end: true },

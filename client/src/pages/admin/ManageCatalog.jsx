@@ -28,7 +28,7 @@ export default function ManageCatalog() {
   );
 }
 
-// Edit / Delete buttons for one table row, with a "Delete? Yes/No" Step
+// Edit/Delete buttons for a row, delete asks to confirm first
 
 function RowActions({ confirming, busy, onEdit, onDelete, onConfirm, onCancel }) {
   if (confirming) {

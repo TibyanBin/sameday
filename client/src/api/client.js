@@ -1,11 +1,5 @@
-// One place for every call to the backend.
-// Adds the login token automatically and turns error responses into
-// thrown Errors with the server's message, so pages can just do:
-//
-//   const zones = await api.get('/lookup/zones');
-//   await api.post('/technician/jobs/5/claim');
-//
-// try { ... } catch (err) { setError(err.message); }
+// All the fetch calls go through here. Adds the token and throws the
+// server's error message so pages can show err.message
 
 const TOKEN_KEY = 'sameday_token';
 

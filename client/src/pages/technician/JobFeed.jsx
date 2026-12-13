@@ -27,7 +27,7 @@ export default function JobFeed() {
 
   useEffect(() => {
     loadFeed();
-    // Check for new requests every 30 seconds
+    // refresh every 30s
     const timer = setInterval(loadFeed, 30000);
     return () => clearInterval(timer);
   }, []);

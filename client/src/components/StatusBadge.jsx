@@ -1,10 +1,4 @@
-// Coloured label for any status value used in SameDay:
-//   request:       Open, Claimed, Completed, Cancelled
-//   status update: En route, In progress, Completed
-//   technician:    Pending, Verified, Rejected
-//   priority:      Low, Medium, High
-//
-//   <StatusBadge status={request.Status} />
+// coloured badge for request statuses, updates, tech status and priority
 
 const COLORS = {
   Open: 'blue',

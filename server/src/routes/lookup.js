@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import pool from '../db.js';
 
-// Read-only lists used to fill dropdowns and checkboxes on every role's pages.
-// Public: the registration page needs zones and skills before anyone logs in.
+// Lists for the dropdowns and checkboxes. No login needed since the
+// sign up page uses zones and skills too.
 const router = Router();
 
 // GET /api/lookup/zones
@@ -17,8 +17,7 @@ router.get('/skills', async (req, res) => {
   res.json(rows);
 });
 
-// GET /api/lookup/categories   (each category includes the skills it requires;
-// categories that need no skills, like Other, come last)
+// GET /api/lookup/categories   with their skills. Other goes last
 router.get('/categories', async (req, res) => {
   const [rows] = await pool.query(
     `SELECT c.CategoryID, c.Name, c.Description, c.TypicalSide,

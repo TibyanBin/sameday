@@ -18,7 +18,7 @@ export default function Login() {
     setSubmitting(true);
     try {
       const user = await login(email, password);
-      // Go back to the page they were trying to open, or their home page.
+      // back to where they were going, or their home page
       navigate(location.state?.from || HOME_BY_ROLE[user.role], { replace: true });
     } catch (err) {
       setError(err.message);

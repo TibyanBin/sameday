@@ -5,7 +5,7 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatDate } from '../../utils/format.js';
 
 function JobCard({ job }) {
-  // For an active job show how far along it is, otherwise the final status
+  // active jobs show the latest update, others show the final status
   const status = job.Status === 'Claimed' ? job.LatestUpdate || 'Claimed' : job.Status;
 
   return (

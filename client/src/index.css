@@ -1,4 +1,4 @@
-/* Shared styles. Keep page-specific styling inside each page. */
+/* styles for the whole app */
 
 :root {
   --ink: #141b2d;
@@ -98,7 +98,7 @@ a {
   border-color: #b5e4dc;
 }
 
-/* Login, sign up and other narrow pages sit on a single card */
+/* narrow pages like login and sign up */
 .page.narrow {
   max-width: 540px;
   margin-top: 48px;
@@ -273,7 +273,7 @@ button.secondary:hover:not(:disabled),
   font-weight: 500;
 }
 
-/* Wordmark logo: the name in lowercase with an orange dot */
+/* logo, the orange dot after "sameday" */
 .brand {
   display: flex;
   align-items: baseline;
@@ -356,7 +356,7 @@ button.secondary:hover:not(:disabled),
   border-color: white;
 }
 
-/* Notices under the navbar */
+/* notice bar */
 .notice {
   background: #fff6db;
   border-bottom: 1px solid #f5d77a;
@@ -436,7 +436,7 @@ button.secondary:hover:not(:disabled),
   margin: 0;
 }
 
-/* Cards (job feed, job lists) */
+/* Cards */
 .card-list {
   display: flex;
   flex-direction: column;
@@ -549,7 +549,7 @@ button.secondary:hover:not(:disabled),
   margin-top: 10px;
 }
 
-/* Number tiles (admin dashboard and reports) */
+/* Stat tiles (dashboard, reports) */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -587,7 +587,7 @@ button.secondary:hover:not(:disabled),
   margin: 2px 0 0;
 }
 
-/* Horizontal bars (reports) */
+/* Bars on the reports page */
 .bar-row {
   margin-bottom: 16px;
 }
@@ -609,7 +609,7 @@ button.secondary:hover:not(:disabled),
   background: var(--accent);
 }
 
-/* Tables (admin reports) */
+/* Tables */
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -662,7 +662,7 @@ button.secondary:hover:not(:disabled),
   font-size: 0.9rem;
 }
 
-/* Long checkbox lists (e.g. zones) */
+/* scrolling checkbox lists */
 .checkbox-scroll {
   display: flex;
   flex-direction: column;
@@ -671,7 +671,7 @@ button.secondary:hover:not(:disabled),
   overflow-y: auto;
 }
 
-/* Small screens */
+/* phones */
 @media (max-width: 720px) {
   .form .row {
     flex-direction: column;

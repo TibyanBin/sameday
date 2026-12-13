@@ -1,20 +1,16 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api, tokenStore } from '../api/client.js';
 
-// Holds the logged-in user for the whole app.
-// In any component:
-//   const { user, login, logout } = useAuth();
-//   user is null when logged out, otherwise
-//   { id, firstName, lastName, email, role, verificationStatus? }
-//   role is 'customer' | 'technician' | 'admin'
+// Keeps track of who is logged in. Use it with useAuth().
+// user is null when logged out
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true); // true while restoring a saved login
+  const [loading, setLoading] = useState(true); // still checking the saved token
 
-  // On page load, restore the login if a token was saved earlier.
+  // log back in from the saved token
   useEffect(() => {
     if (!tokenStore.get()) {
       setLoading(false);
@@ -23,7 +19,7 @@ export function AuthProvider({ children }) {
     api
       .get('/auth/me')
       .then((data) => setUser(data.user))
-      .catch(() => tokenStore.clear()) // expired or invalid token
+      .catch(() => tokenStore.clear()) // token expired
       .finally(() => setLoading(false));
   }, []);
 
@@ -41,7 +37,7 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
-  // Reload the user after they change their own details (e.g. their name)
+  // call after they edit their profile so the name updates
   async function refreshUser() {
     const data = await api.get('/auth/me');
     setUser(data.user);
@@ -63,7 +59,7 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-// Where each role lands after logging in.
+// home page for each role
 export const HOME_BY_ROLE = {
   customer: '/customer',
   technician: '/technician',
