@@ -2,17 +2,16 @@ import { Router } from 'express';
 import pool from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 
-// All routes in this file are under /api/customer and only work for a
-// logged-in customer. The customer's UserID is req.user.id.
+// /api/customer routes, customers only. req.user.id is their UserID
 const router = Router();
 router.use(requireRole('customer'));
 
-// GET /api/customer   (placeholder: confirms the customer API is wired up)
+// GET /api/customer   just a test route
 router.get('/', (req, res) => {
   res.json({ area: 'customer', userId: req.user.id, ready: true });
 });
 
-// GET /api/customer/profile   my details, phone numbers and saved addresses
+// GET /api/customer/profile   details, phones and addresses
 router.get('/profile', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetCustomerProfile(?)', [req.user.id]);
   res.json({
@@ -51,7 +50,7 @@ router.put('/profile', async (req, res) => {
   res.json({ saved: true });
 });
 
-// Add (addressNo = null) or edit an address. body: { street, unit, city, postalCode }
+// add or edit an address (addressNo null = new). body: { street, unit, city, postalCode }
 async function saveAddress(req, res, addressNo) {
   const street = String(req.body.street ?? '').trim();
   const unit = String(req.body.unit ?? '').trim();
@@ -85,24 +84,24 @@ router.delete('/addresses/:no', async (req, res) => {
   res.json({ deleted: true });
 });
 
-// ---------------------------------------------------------------------
-// Service requests
-// ---------------------------------------------------------------------
+// Requests
 
-// GET /api/customer/requests   my requests with status
+// GET /api/customer/requests
 router.get('/requests', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetMyRequests(?)', [req.user.id]);
   res.json(results[0]);
 });
 
-// POST /api/customer/requests   submit a request and notify matching technicians
+// POST /api/customer/requests   new request, also notifies the matching techs
 // body: { addressNo, categoryId, priority, preferredTime: 'YYYY-MM-DDTHH:MM', description }
 router.post('/requests', async (req, res) => {
-  const { addressNo, categoryId, priority } = req.body;
+  const { priority } = req.body;
+  const addressNo = Number(req.body.addressNo);
+  const categoryId = Number(req.body.categoryId);
   const preferredTime = String(req.body.preferredTime ?? '');
   const description = String(req.body.description ?? '').trim();
 
-  if (!addressNo || !categoryId) {
+  if (!Number.isInteger(addressNo) || !Number.isInteger(categoryId) || !addressNo || !categoryId) {
     return res.status(400).json({ error: 'Choose a category and an address.' });
   }
   if (!['Low', 'Medium', 'High'].includes(priority)) {
@@ -126,7 +125,7 @@ router.post('/requests', async (req, res) => {
   res.status(201).json(results[0][0]);
 });
 
-// True if an administrator cancelled this request (logged in INTERVENES).
+// did an admin cancel it? (checks INTERVENES)
 async function cancelledByAdmin(requestId) {
   const [rows] = await pool.query("SELECT 1 FROM INTERVENES WHERE RequestID = ? AND ActionType = 'Cancel' LIMIT 1", [
     requestId,
@@ -134,7 +133,7 @@ async function cancelledByAdmin(requestId) {
   return rows.length > 0;
 }
 
-// GET /api/customer/requests/:id   one request with job, updates and technician
+// GET /api/customer/requests/:id
 router.get('/requests/:id', async (req, res) => {
   const [results] = await pool.query('CALL sp_GetMyRequestDetail(?, ?)', [req.user.id, req.params.id]);
   const request = results[0][0];
@@ -152,7 +151,7 @@ router.post('/requests/:id/cancel', async (req, res) => {
   res.json({ cancelled: true });
 });
 
-// POST /api/customer/requests/:id/payment   body: { method }  (the amount is the technician's price)
+// POST /api/customer/requests/:id/payment   body: { method }  amount comes from the job price
 router.post('/requests/:id/payment', async (req, res) => {
   const { method } = req.body;
 

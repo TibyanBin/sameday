@@ -3,7 +3,7 @@ import { api } from '../../api/client.js';
 import { formatDate } from '../../utils/format.js';
 import { Link } from 'react-router-dom';
 
-// Turn one INTERVENES row into a sentence
+// turn an INTERVENES row into a sentence for the list
 
 function describeAction(a) {
   if (a.ActionType === 'Reassign') {
@@ -40,7 +40,7 @@ export default function AdminDashboard() {
     );
   }
 
-  // One entry per tile. "to" makes the tile a link; leave it out for a plain tile.
+  // tiles with a "to" are links
   const tiles = [
     { label: 'Open requests', value: data.OpenRequests, to: '/admin/requests' },
     { label: 'Active jobs', value: data.ActiveJobs, to: '/admin/requests' },

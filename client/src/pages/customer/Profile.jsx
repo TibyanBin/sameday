@@ -60,7 +60,7 @@ function DetailsForm({ profile, onSaved }) {
   );
 }
 
-// Adds a new address, or edits one when `address` is given.
+// add address form, also used for editing one
 function AddressForm({ address, onSaved, onCancel }) {
   const [fields, setFields] = useState(
     address

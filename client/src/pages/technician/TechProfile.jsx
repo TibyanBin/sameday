@@ -90,7 +90,7 @@ export default function TechProfile() {
   async function handleSaved() {
     setEditing(null);
     await loadProfile();
-    refreshUser(); // keeps the name in the navbar up to date
+    refreshUser(); // so the navbar name updates
   }
 
   function editButton(section) {

@@ -3,8 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth, HOME_BY_ROLE } from '../context/AuthContext.jsx';
 
-// Sign-up for customers and technicians. Administrators are added
-// directly in the database, not through this page.
+// Sign up page for customers and technicians (admins get added in the db)
 
 const EMPTY = {
   role: 'customer',
@@ -36,7 +35,7 @@ export default function Register() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Zones and skills for the technician checkboxes
+  // load zones and skills for the checkboxes
   useEffect(() => {
     api.get('/lookup/zones').then(setZones).catch(() => {});
     api.get('/lookup/skills').then(setSkills).catch(() => {});
@@ -44,7 +43,7 @@ export default function Register() {
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
-  // Add or remove a value from one of the checkbox lists (zones / skills)
+  // tick/untick a zone or skill
   const toggle = (field, value) => {
     const list = form[field];
     setForm({ ...form, [field]: list.includes(value) ? list.filter((v) => v !== value) : [...list, value] });

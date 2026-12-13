@@ -55,7 +55,7 @@ export default function Reports() {
       <h1>Reports</h1>
       <p className="muted">How quickly requests get picked up, who the top technicians are, and where faults happen.</p>
 
-      {/* ---------- Response time ---------- */}
+      {/* Response time */}
       <h2>Response time</h2>
       <p className="muted">Minutes from a customer creating a request to a technician accepting it.</p>
 
@@ -94,7 +94,7 @@ export default function Reports() {
         )}
       </div>
 
-      {/* ---------- Top technicians ---------- */}
+      {/* Top technicians */}
       <h2>Top technicians</h2>
       <div className="card">
         {data.topTechnicians.length === 0 ? (
@@ -127,7 +127,7 @@ export default function Reports() {
         )}
       </div>
 
-      {/* ---------- Fault sides ---------- */}
+      {/* Fault sides */}
       <h2>Fault sides</h2>
       <p className="muted">
         Customer-side faults (Wi-Fi, modem, in-home wiring) are the ones a local technician can usually fix

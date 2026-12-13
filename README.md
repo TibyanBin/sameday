@@ -22,7 +22,7 @@ CPSC 471 · Fall 2026 · Group 1: Md Tibyan Bin Alam, Samra Shereen, Sunny Singh
 | MySQL Server     | 8.4 LTS      | <https://dev.mysql.com/downloads/mysql/>   |
 | Git              | any          | <https://git-scm.com/downloads>            |
 
-When installing MySQL, set a root password and keep it; you'll need it below.
+When installing MySQL, set a root password and keep it; you will need it below.
 
 ---
 
@@ -30,14 +30,14 @@ When installing MySQL, set a root password and keep it; you'll need it below.
 
 ### Starting and stopping MySQL
 
-MySQL runs in the background. If the app suddenly can't reach the database (for example after restarting your laptop), check that MySQL is running:
+MySQL runs in the background. If the app suddenly cannot reach the database (for example after restarting your laptop), check that MySQL is running:
 
-- **macOS:** open **System Settings**, scroll to the bottom of the sidebar and click **MySQL**. If it says stopped, click **Start MySQL Server**. Turn on **"Start MySQL when your computer starts up"** so you don't have to do this every time.
+- **macOS:** open **System Settings**, scroll to the bottom of the sidebar and click **MySQL**. If it says stopped, click **Start MySQL Server**. Turn on **"Start MySQL when your computer starts up"** so you do not have to do this every time.
 - **Windows:** open **Services**, find **MySQL84** and click **Start**. Set its startup type to **Automatic** so it starts with Windows.
 
 ### Using MySQL from the terminal
 
-On macOS the installer doesn't add `mysql` to your terminal. Run this once:
+On macOS the installer does not add `mysql` to your terminal. Run this once:
 
 ```bash
 echo 'export PATH="/usr/local/mysql/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
@@ -170,7 +170,7 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 | File             | What it does                                                                                                                                                                                                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schema.sql`     | Drops and recreates the `SameDay` database. Creates all 21 tables (users and their roles, addresses, zones, categories, skills, requests, jobs, status updates, payments, reviews and the linking tables) with their keys and checks, plus the `TECHNICIAN_RATING` view (each technician's average rating). |
-| `triggers.sql`   | Business rules MySQL enforces on its own: a user has only one role; a technician is independent or carrier, not both; only an Open request can be claimed, and only by a verified technician; claiming makes the request Claimed; a Completed update completes the request; payments and reviews only for completed jobs; completed or cancelled requests can't change. |
+| `triggers.sql`   | Business rules MySQL enforces on its own: a user has only one role; a technician is independent or carrier, not both; only an Open request can be claimed, and only by a verified technician; claiming makes the request Claimed; a Completed update completes the request; payments and reviews only for completed jobs; completed or cancelled requests cannot change. |
 | `procedures.sql` | Every stored procedure the server calls, grouped by role. Customer: profile, addresses, submit/cancel a request, payment, review. Technician: job feed, claim, status updates, fault side, profile, skills, zones, shift. Admin: verify technicians, list/reassign/cancel requests, dashboard, reports. |
 | `seed.sql`       | Sample data: zones, categories, skills, customers, technicians, an admin, and requests in every state, so every page has something to show.                                                                                                                                                        |
 
@@ -181,7 +181,7 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 | `.env.example`             | Template for your own `server/.env` (MySQL password, login secret).                                                                       |
 | `src/index.js`             | Starts the server on port 3001, adds the `/api/health` check, and mounts each route file under its own `/api/...` path.                  |
 | `src/db.js`                | One shared pool of MySQL connections, using the settings in `.env`.                                                                       |
-| `src/middleware/auth.js`   | Creates login tokens and checks them. Blocks requests that aren't logged in or come from the wrong role.                                  |
+| `src/middleware/auth.js`   | Creates login tokens and checks them. Blocks requests that are not logged in or come from the wrong role.                                  |
 | `src/routes/auth.js`       | `/api/auth`: log in, register a customer or technician, and get the logged-in user.                                                       |
 | `src/routes/lookup.js`     | `/api/lookup`: read-only lists of zones, skills and categories for dropdowns. Public, because the sign-up page needs them.                 |
 | `src/routes/customer.js`   | `/api/customer`: profile and addresses, submitting and cancelling requests, viewing a request, recording payment and leaving a review.    |
@@ -207,7 +207,7 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 | -------------------- | ------------------------------------------------------------------------------------ |
 | `Layout.jsx`         | Wraps every page: navbar on top, plus a notice for technicians not yet verified.     |
 | `Navbar.jsx`         | The top bar, with different links for customers, technicians and admins.             |
-| `ProtectedRoute.jsx` | Sends you to the login page if you're not logged in or open another role's page.     |
+| `ProtectedRoute.jsx` | Sends you to the login page if you are not logged in or open another role's page.     |
 | `StatusBadge.jsx`    | The coloured label for statuses and priorities (Open, Claimed, Completed, High...). |
 | `PageTitle.jsx`      | Sets the browser tab title for a page.                                               |
 
@@ -245,13 +245,13 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 
 ## Limitations
 
-- **No photos.** Customers can't attach photos of the problem. Uploading and storing image files needs file storage outside the database, which didn't make sense for a web app of this scope, so it was left out. Customers describe the problem in the request instead.
+- **No photos.** Customers cannot attach photos of the problem. Uploading and storing image files needs file storage outside the database, which did not make sense for a web app of this scope, so it was left out. Customers describe the problem in the request instead (and potentially email photos if needed). A future extension would be a phone app, where customers could take a photo with their camera and attach it to the request.
 - **No email or text notifications.** Matching technicians see new requests in their feed, but nothing is sent to them.
 - **Payments are recorded, not processed.** The app saves the amount and payment method. No card is charged.
-- **Carrier technicians aren't truly verified.** A carrier technician enters their carrier and employee number when they sign up, but the app can't confirm that the number is real or that the person works there. Carriers like Telus and Rogers don't offer a public way to look up their employees, and we don't have access to their staff records. An administrator approves these accounts by hand, based only on what the technician entered.
-- **Skills aren't re-checked.** Skills are reviewed when a technician is approved. Skills added later count without another review.
-- **Updates every 30 seconds.** Pages refresh on a timer, so changes don't show up instantly.
-- **Runs locally only.** The app is set up to run on your own computer and isn't deployed anywhere.
+- **Carrier technicians are not truly verified.** A carrier technician enters their carrier and employee number when they sign up, but the app cannot confirm that the number is real or that the person works there. Carriers like Telus and Rogers do not offer a public way to look up their employees, and we do not have access to their staff records. An administrator approves these accounts by hand, based only on what the technician entered.
+- **Skills are not re-checked.** Skills are reviewed when a technician is approved. Skills added later count without another review.
+- **Updates every 30 seconds.** Pages refresh on a timer, so changes do not show up instantly.
+- **Runs locally only.** The app is set up to run on your own computer and is not deployed anywhere.
 
 ---
 
@@ -260,6 +260,6 @@ How a request flows: a React page calls `/api/...` → Vite forwards it to Expre
 | Problem                                         | Fix                                                                   |
 | ----------------------------------------------- | --------------------------------------------------------------------- |
 | `Access denied for user 'root'`                 | Wrong `DB_PASSWORD` in `server/.env`. Fix it and restart the backend. |
-| `ENOENT /tmp/mysql.sock` or can't connect       | MySQL isn't running. Start it (step 1).                               |
+| `ENOENT /tmp/mysql.sock` or cannot connect       | MySQL is not running. Start it (step 1).                               |
 | `Unknown database 'SameDay'` or missing columns | Reload the database (step 3).                                         |
 | `mysql: command not found`                      | Add MySQL to your PATH (step 1).                                      |

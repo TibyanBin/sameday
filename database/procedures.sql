@@ -1,12 +1,14 @@
--- SameDay - procedures.sql 
+-- SameDay stored procedures
+-- The server calls one of these for each action on the site.
 
 USE SameDay;
 
 DELIMITER $$
 
--- ===================== CUSTOMER =====================
--- A customer's profile. Returns three result sets:
--- details, phone numbers, saved addresses (InUse = a request refers to it).
+-- ---------- Customer ----------
+
+-- Customer profile. Returns 3 result sets: details, phones, addresses.
+-- InUse is 1 if a request uses that address.
 DROP PROCEDURE IF EXISTS sp_GetCustomerProfile $$
 CREATE PROCEDURE sp_GetCustomerProfile(IN p_CustomerID INT)
 BEGIN
@@ -25,8 +27,8 @@ BEGIN
     ORDER BY a.AddressNo;
 END $$
 
--- Update name, preferred contact method and phone numbers together.
--- p_Phones is a JSON array, e.g. '["403-555-0133"]'.
+-- Save name, contact method and phones in one go.
+-- p_Phones is a JSON array like '["403-555-0133"]'
 DROP PROCEDURE IF EXISTS sp_UpdateCustomerProfile $$
 CREATE PROCEDURE sp_UpdateCustomerProfile(IN p_CustomerID INT, IN p_FirstName VARCHAR(50),
                                           IN p_LastName VARCHAR(50), IN p_PreferredContact VARCHAR(10),
@@ -55,9 +57,9 @@ BEGIN
     COMMIT;
 END $$
 
--- Add (p_AddressNo IS NULL) or edit one of my addresses.
--- The zone and province come from the first 3 characters of the postal code.
--- An address that a request refers to can't be edited, to keep history correct.
+-- Add an address (p_AddressNo is NULL) or edit one.
+-- Zone and province are looked up from the postal code.
+-- Addresses used by a request are locked so old requests don't change.
 DROP PROCEDURE IF EXISTS sp_SaveAddress $$
 CREATE PROCEDURE sp_SaveAddress(IN p_CustomerID INT, IN p_AddressNo INT, IN p_Street VARCHAR(100),
                                 IN p_Unit VARCHAR(10), IN p_City VARCHAR(50), IN p_PostalCode VARCHAR(10))
@@ -86,7 +88,7 @@ BEGIN
 
     START TRANSACTION;
 
-    -- lock the customer so two new addresses can't get the same number
+    -- lock the customer row so two adds at once don't get the same AddressNo
     SELECT UserID INTO v_Lock FROM CUSTOMER WHERE UserID = p_CustomerID FOR UPDATE;
 
     IF p_AddressNo IS NULL THEN
@@ -113,7 +115,7 @@ BEGIN
     SELECT v_No AS AddressNo;
 END $$
 
--- Remove one of my addresses, unless a request refers to it.
+-- Delete an address, as long as no request uses it
 DROP PROCEDURE IF EXISTS sp_DeleteAddress $$
 CREATE PROCEDURE sp_DeleteAddress(IN p_CustomerID INT, IN p_AddressNo INT)
 BEGIN
@@ -149,7 +151,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM CATEGORY WHERE CategoryID = p_CategoryID) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Choose a problem category.';
     END IF;
-    -- a category with no required skills (like Other) only makes sense with a description
+    -- Other (no required skills) needs a description or the tech has no idea what it is
     IF NOT EXISTS (SELECT 1 FROM REQUIRES WHERE CategoryID = p_CategoryID)
        AND NULLIF(TRIM(p_Description), '') IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Describe the problem so technicians know what it is.';
@@ -185,7 +187,7 @@ BEGIN
     SELECT v_RequestID AS RequestID, v_Notified AS Notified;
 END $$
 
--- All my requests, newest first, with the assigned technician if any.
+-- Customer's requests, newest first, with the technician if there is one
 DROP PROCEDURE IF EXISTS sp_GetMyRequests $$
 CREATE PROCEDURE sp_GetMyRequests(IN p_CustomerID INT)
 BEGIN
@@ -203,8 +205,8 @@ BEGIN
     ORDER BY sr.CreatedAt DESC;
 END $$
 
--- One of my requests. Returns three result sets: the request (with job,
--- technician, payment and review), status updates, technician's skills.
+-- One request in detail. 3 result sets: the request (with job, tech,
+-- payment and review), its status updates, and the tech's skills.
 DROP PROCEDURE IF EXISTS sp_GetMyRequestDetail $$
 CREATE PROCEDURE sp_GetMyRequestDetail(IN p_CustomerID INT, IN p_RequestID INT)
 BEGIN
@@ -244,8 +246,8 @@ BEGIN
     ORDER BY s.SkillName;
 END $$
 
--- Cancel my request. Allowed while it's Open, or Claimed with no status
--- update yet (the technician hasn't set off).
+-- Customer cancels. Only while Open, or Claimed before the tech posts
+-- any update (after that they're already on the way).
 DROP PROCEDURE IF EXISTS sp_CancelMyRequest $$
 CREATE PROCEDURE sp_CancelMyRequest(IN p_CustomerID INT, IN p_RequestID INT)
 BEGIN
@@ -269,7 +271,7 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request can no longer be cancelled.';
     END IF;
 
-    -- lock the job so the technician can't post an update at the same moment
+    -- lock the job too, in case the tech posts an update at the same time
     SET v_JobID = (SELECT JobID FROM JOB WHERE RequestID = p_RequestID FOR UPDATE);
     IF EXISTS (SELECT 1 FROM STATUS_UPDATE WHERE JobID = v_JobID) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The technician is already on the way, so it can''t be cancelled.';
@@ -280,8 +282,8 @@ BEGIN
     COMMIT;
 END $$
 
--- Record my payment for a completed job (once per job).
--- The amount is the price the technician set when completing the job.
+-- Record the payment for a completed job (only once).
+-- Amount is the price the tech entered when they completed it.
 DROP PROCEDURE IF EXISTS sp_RecordPayment $$
 CREATE PROCEDURE sp_RecordPayment(IN p_CustomerID INT, IN p_RequestID INT, IN p_Method VARCHAR(15))
 BEGIN
@@ -299,11 +301,11 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No job found for this request.';
     END IF;
 
-    -- trg_payment_before_insert checks the job is completed
+    -- the payment trigger checks it is completed
     INSERT INTO PAYMENT (Amount, Method, JobID) VALUES (v_Price, p_Method, v_JobID);
 END $$
 
--- Review the technician for a completed job (once per job).
+-- Leave a review for a completed job (only once)
 DROP PROCEDURE IF EXISTS sp_AddReview $$
 CREATE PROCEDURE sp_AddReview(IN p_CustomerID INT, IN p_RequestID INT,
                               IN p_Rating INT, IN p_Comment VARCHAR(500))
@@ -322,11 +324,11 @@ BEGIN
     INSERT INTO REVIEW (Rating, Comment, JobID) VALUES (p_Rating, NULLIF(TRIM(p_Comment), ''), v_JobID);
 END $$
 
--- ===================== TECHNICIAN =====================
+-- ---------- Technician ----------
 
--- Open requests a technician can take: the request's zone is one they serve
--- (or their current zone), and they have every skill the category requires.
--- Returns nothing if the technician isn't verified or isn't available.
+-- Job feed: open requests in a zone they serve (or are in now) where they
+-- have all the skills the category needs. Empty if they're not verified
+-- or not on shift. High priority first, then oldest.
 DROP PROCEDURE IF EXISTS sp_GetJobFeed $$
 CREATE PROCEDURE sp_GetJobFeed(IN p_TechnicianID INT)
 BEGIN
@@ -349,8 +351,8 @@ BEGIN
     ORDER BY FIELD(sr.Priority, 'High', 'Medium', 'Low'), sr.CreatedAt;
 END $$
 
--- Claim an open request. The request row is locked so two technicians
--- can't claim it at the same time; the first one wins.
+-- Claim a request. We lock the request row so if two techs click Claim
+-- at the same time only the first one gets it.
 DROP PROCEDURE IF EXISTS sp_ClaimJob $$
 CREATE PROCEDURE sp_ClaimJob(IN p_TechnicianID INT, IN p_RequestID INT)
 BEGIN
@@ -403,7 +405,7 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This request is outside your zones or needs skills you don''t have.';
     END IF;
 
-    -- trg_job_after_insert marks the request Claimed
+    -- trigger sets the request to Claimed
     INSERT INTO JOB (RequestID, TechnicianID) VALUES (p_RequestID, p_TechnicianID);
 
     COMMIT;
@@ -411,8 +413,7 @@ BEGIN
     SELECT LAST_INSERT_ID() AS JobID;
 END $$
 
--- A technician's jobs with the request status and the latest status update.
--- Active (Claimed) jobs first, newest first.
+-- Technician's jobs with the latest update. Active ones first, then newest.
 DROP PROCEDURE IF EXISTS sp_GetMyJobs $$
 CREATE PROCEDURE sp_GetMyJobs(IN p_TechnicianID INT)
 BEGIN
@@ -431,8 +432,8 @@ BEGIN
     ORDER BY sr.Status = 'Claimed' DESC, j.AcceptedAt DESC;
 END $$
 
--- One job for the technician who has it. Returns two result sets:
--- the job with its request, customer and address; and the status updates.
+-- One job in detail (only for the tech who has it). 2 result sets:
+-- job + request + customer + address, and the status updates.
 DROP PROCEDURE IF EXISTS sp_GetJobDetail $$
 CREATE PROCEDURE sp_GetJobDetail(IN p_TechnicianID INT, IN p_JobID INT)
 BEGIN
@@ -461,9 +462,9 @@ BEGIN
     ORDER BY UpdateNo;
 END $$
 
--- Post the next status update on one of my jobs. Updates can't go backwards
--- (e.g. En route after In progress), but In progress can be posted more than once.
--- p_Price is what the technician charges and is only used (and required) for Completed.
+-- Post a status update. Can't go backwards (no En route after In progress)
+-- but In progress can be posted more than once.
+-- p_Price is only used for Completed, and it's required then.
 DROP PROCEDURE IF EXISTS sp_AddStatusUpdate $$
 CREATE PROCEDURE sp_AddStatusUpdate(IN p_TechnicianID INT, IN p_JobID INT,
                                     IN p_Status VARCHAR(15), IN p_Note VARCHAR(255), IN p_Price DECIMAL(8,2))
@@ -480,7 +481,7 @@ BEGIN
 
     START TRANSACTION;
 
-    -- lock the job so two updates can't get the same number
+    -- lock the job so two updates don't end up with the same UpdateNo
     SELECT JobID INTO v_JobID FROM JOB
      WHERE JobID = p_JobID AND TechnicianID = p_TechnicianID FOR UPDATE;
 
@@ -518,7 +519,7 @@ BEGIN
 
     SELECT COALESCE(MAX(UpdateNo), 0) + 1 INTO v_NextNo FROM STATUS_UPDATE WHERE JobID = p_JobID;
 
-    -- trg_status_after_insert completes the request on 'Completed'
+    -- if it's Completed the trigger completes the request
     INSERT INTO STATUS_UPDATE (JobID, UpdateNo, UpdateStatus, Note)
     VALUES (p_JobID, v_NextNo, p_Status, NULLIF(TRIM(p_Note), ''));
 
@@ -527,8 +528,7 @@ BEGIN
     SELECT v_NextNo AS UpdateNo;
 END $$
 
--- Record whether the fault was on the customer's or the provider's side.
--- Can be changed while the job is active.
+-- Customer side or provider side. Can be changed until the job is done.
 DROP PROCEDURE IF EXISTS sp_SetFaultSide $$
 CREATE PROCEDURE sp_SetFaultSide(IN p_TechnicianID INT, IN p_JobID INT, IN p_FaultSide VARCHAR(10))
 BEGIN
@@ -546,8 +546,8 @@ BEGIN
     UPDATE JOB SET FaultSide = p_FaultSide WHERE JobID = p_JobID;
 END $$
 
--- A technician's profile. Returns five result sets:
--- details (with average rating), skills, zones served, reviews, phones.
+-- Technician profile. 5 result sets: details + rating, skills, zones,
+-- reviews, phones.
 DROP PROCEDURE IF EXISTS sp_GetTechProfile $$
 CREATE PROCEDURE sp_GetTechProfile(IN p_TechnicianID INT)
 BEGIN
@@ -587,8 +587,7 @@ BEGIN
     SELECT Phone FROM USER_PHONE WHERE UserID = p_TechnicianID ORDER BY Phone;
 END $$
 
--- Go on or off shift and set the zone the technician is in right now.
--- Only verified technicians can go on shift.
+-- On/off shift and current zone. Have to be verified to go on shift.
 DROP PROCEDURE IF EXISTS sp_SetAvailability $$
 CREATE PROCEDURE sp_SetAvailability(IN p_TechnicianID INT, IN p_IsAvailable BOOLEAN, IN p_CurrentZone CHAR(3))
 BEGIN
@@ -608,9 +607,9 @@ BEGIN
      WHERE UserID = p_TechnicianID;
 END $$
 
--- Update name, phones, experience and (for independents) business name and rate.
--- p_Phones is a JSON array of strings, e.g. '["403-555-0101", "587-555-0102"]'.
--- Carrier name and employee number can't be changed here.
+-- Save name, phones, experience, and business name/rate for independents.
+-- p_Phones is a JSON array like '["403-555-0101", "587-555-0102"]'
+-- Carrier and employee number aren't editable here.
 DROP PROCEDURE IF EXISTS sp_UpdateTechDetails $$
 CREATE PROCEDURE sp_UpdateTechDetails(IN p_TechnicianID INT, IN p_FirstName VARCHAR(50), IN p_LastName VARCHAR(50),
                                       IN p_YearsExperience INT, IN p_BusinessName VARCHAR(100),
@@ -655,8 +654,8 @@ BEGIN
     COMMIT;
 END $$
 
--- Replace a technician's skills.
--- p_Skills is a JSON array, e.g. '[{"skillId": 1, "certifiedOn": "2021-03-15"}, {"skillId": 2}]'.
+-- Replace the technician's skills.
+-- p_Skills looks like '[{"skillId": 1, "certifiedOn": "2021-03-15"}, {"skillId": 2}]'
 DROP PROCEDURE IF EXISTS sp_SetTechSkills $$
 CREATE PROCEDURE sp_SetTechSkills(IN p_TechnicianID INT, IN p_Skills JSON)
 BEGIN
@@ -683,7 +682,7 @@ BEGIN
     START TRANSACTION;
 
     DELETE FROM HAS_SKILL WHERE TechnicianID = p_TechnicianID;
-    -- the same skill listed twice keeps the date that was given
+    -- if a skill shows up twice, keep the one with a date
     INSERT INTO HAS_SKILL (TechnicianID, SkillID, CertifiedOn)
     SELECT * FROM (
         SELECT p_TechnicianID AS TechnicianID, jt.SkillID,
@@ -699,8 +698,8 @@ BEGIN
     COMMIT;
 END $$
 
--- Replace the zones a technician serves. At least one is required.
--- p_Zones is a JSON array of zone codes, e.g. '["T2N", "T3A"]'.
+-- Replace the zones they serve (need at least one).
+-- p_Zones looks like '["T2N", "T3A"]'
 DROP PROCEDURE IF EXISTS sp_SetTechZones $$
 CREATE PROCEDURE sp_SetTechZones(IN p_TechnicianID INT, IN p_Zones JSON)
 BEGIN
@@ -731,9 +730,9 @@ BEGIN
 END $$
 
 
--- ===================== ADMIN =====================
+-- ---------- Admin ----------
 
--- List technicians (optionally filtered by status) with type, skills, zones and reviewer.
+-- Technicians list (status filter is optional) with type, skills, zones, reviewer.
 DROP PROCEDURE IF EXISTS sp_ListTechnicians $$
 CREATE PROCEDURE sp_ListTechnicians(IN p_Status VARCHAR(10))
 BEGIN
@@ -757,7 +756,7 @@ BEGIN
     ORDER BY FIELD(t.VerificationStatus, 'Pending', 'Verified', 'Rejected'), u.DateJoined;
 END $$
 
--- Approve or reject a pending technician. Rejections need a reason.
+-- Approve or reject a pending tech. Rejecting needs a reason.
 DROP PROCEDURE IF EXISTS sp_ReviewTechnician $$
 CREATE PROCEDURE sp_ReviewTechnician(IN p_AdminID INT, IN p_TechnicianID INT,
                                      IN p_Decision VARCHAR(10), IN p_Note VARCHAR(255))
@@ -788,7 +787,7 @@ BEGIN
      WHERE UserID = p_TechnicianID;
 END $$
 
--- All requests (optionally by status) with customer, category, zone, technician and latest update.
+-- Every request (optional status filter) with customer, category, zone, tech, latest update
 DROP PROCEDURE IF EXISTS sp_ListRequests $$
 CREATE PROCEDURE sp_ListRequests(IN p_Status VARCHAR(10))
 BEGIN
@@ -809,7 +808,8 @@ BEGIN
     ORDER BY FIELD(sr.Status, 'Open', 'Claimed', 'Completed', 'Cancelled'), sr.CreatedAt DESC;
 END $$
 
--- Verified technicians who could take this request: right zone, all required skills, not the current tech.
+-- Who a request can be reassigned to: verified, right zone, has the skills,
+-- and not the tech who has it now
 DROP PROCEDURE IF EXISTS sp_ListEligibleTechnicians $$
 CREATE PROCEDURE sp_ListEligibleTechnicians(IN p_RequestID INT)
 BEGIN
@@ -833,7 +833,7 @@ BEGIN
     ORDER BY t.IsAvailable DESC, tr.AvgRating DESC;
 END $$
 
--- Move a claimed request's job to another eligible technician and log it in INTERVENES.
+-- Move a claimed job to another tech, and log it in INTERVENES
 DROP PROCEDURE IF EXISTS sp_ReassignRequest $$
 CREATE PROCEDURE sp_ReassignRequest(IN p_AdminID INT, IN p_RequestID INT, IN p_NewTechID INT)
 BEGIN
@@ -888,7 +888,7 @@ BEGIN
     COMMIT;
 END $$
 
--- Cancel any open or claimed request and log it in INTERVENES.
+-- Admin cancels an open or claimed request, also logged in INTERVENES
 DROP PROCEDURE IF EXISTS sp_AdminCancelRequest $$
 CREATE PROCEDURE sp_AdminCancelRequest(IN p_AdminID INT, IN p_RequestID INT)
 BEGIN
@@ -920,8 +920,9 @@ BEGIN
 END $$
 
 
--- Dashboard and reports
--- Dashboard: headline counts, plus the 5 most recent admin actions.
+-- ---------- Dashboard and reports ----------
+
+-- Counts for the dashboard, plus the last 5 admin actions
 DROP PROCEDURE IF EXISTS sp_AdminDashboard $$
 CREATE PROCEDURE sp_AdminDashboard()
 BEGIN
@@ -946,7 +947,7 @@ BEGIN
     LIMIT 5;
 END $$
 
--- Response time = minutes from request created to job accepted. Overall, then by category.
+-- Response time in minutes (request created -> job accepted), overall and per category
 DROP PROCEDURE IF EXISTS sp_ReportResponseTimes $$
 CREATE PROCEDURE sp_ReportResponseTimes()
 BEGIN
@@ -967,7 +968,7 @@ BEGIN
     ORDER BY AvgMinutes;
 END $$
 
--- Verified technicians ranked by average rating, then jobs completed. Shows the top p_Limit.
+-- Top technicians by rating, then jobs completed. p_Limit is how many to show.
 DROP PROCEDURE IF EXISTS sp_ReportTopTechnicians $$
 CREATE PROCEDURE sp_ReportTopTechnicians(IN p_Limit INT)
 BEGIN
@@ -988,7 +989,7 @@ BEGIN
     LIMIT p_Limit;
 END $$
 
--- Customer-side vs provider-side faults, and how often they matched the category's typical side.
+-- Customer side vs provider side, and how often it matched the category's usual side
 DROP PROCEDURE IF EXISTS sp_ReportFaultSides $$
 CREATE PROCEDURE sp_ReportFaultSides()
 BEGIN

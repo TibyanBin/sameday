@@ -2,18 +2,17 @@ import { Router } from 'express';
 import pool from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 
-// All routes in this file are under /api/admin and only work for a
-// logged-in administrator. The admin's UserID is req.user.id.
+// /api/admin routes, admins only. req.user.id is their UserID
 const router = Router();
 router.use(requireRole('admin'));
 
-// GET /api/admin   (placeholder: confirms the admin API is wired up)
+// GET /api/admin   just a test route
 router.get('/', async (req, res) => {
   const [rows] = await pool.query('SELECT AccessLevel FROM ADMINISTRATOR WHERE UserID = ?', [req.user.id]);
   res.json({ area: 'admin', userId: req.user.id, ready: true, ...rows[0] });
 });
 
-// GET /api/admin/dashboard   headline counts + recent admin actions
+// GET /api/admin/dashboard   counts + last few admin actions
 router.get('/dashboard', async (req, res) => {
   const [results] = await pool.query('CALL sp_AdminDashboard()');
   res.json({ ...results[0][0], recentActions: results[1] });
@@ -21,25 +20,26 @@ router.get('/dashboard', async (req, res) => {
 
 // GET /api/admin/technicians?status=Pending   (no status = all)
 router.get('/technicians', async (req, res) => {
-  const [results] = await pool.query('CALL sp_ListTechnicians(?)', [req.query.status || null]);
+  const [results] = await pool.query('CALL sp_ListTechnicians(?)', [req.query.status ? String(req.query.status) : null]);
   res.json(results[0]);
 });
 
 // POST /api/admin/technicians/:id/review   body: { decision: 'Verified' | 'Rejected', note }
 router.post('/technicians/:id/review', async (req, res) => {
-  const { decision, note } = req.body;
-  await pool.query('CALL sp_ReviewTechnician(?, ?, ?, ?)', [req.user.id, req.params.id, decision, note || null]);
+  const decision = String(req.body.decision ?? '');
+  const note = req.body.note ? String(req.body.note) : null;
+  await pool.query('CALL sp_ReviewTechnician(?, ?, ?, ?)', [req.user.id, req.params.id, decision, note]);
   res.json({ technicianId: Number(req.params.id), decision });
 });
 
 
 // GET /api/admin/requests?status=Claimed   (no status = all)
 router.get('/requests', async (req, res) => {
-  const [results] = await pool.query('CALL sp_ListRequests(?)', [req.query.status || null]);
+  const [results] = await pool.query('CALL sp_ListRequests(?)', [req.query.status ? String(req.query.status) : null]);
   res.json(results[0]);
 });
 
-// GET /api/admin/requests/:id/eligible-technicians   for the reassign dropdown
+// GET /api/admin/requests/:id/eligible-technicians   techs for the reassign dropdown
 router.get('/requests/:id/eligible-technicians', async (req, res) => {
   const [results] = await pool.query('CALL sp_ListEligibleTechnicians(?)', [req.params.id]);
   res.json(results[0]);
@@ -47,8 +47,10 @@ router.get('/requests/:id/eligible-technicians', async (req, res) => {
 
 // POST /api/admin/requests/:id/reassign   body: { technicianId }
 router.post('/requests/:id/reassign', async (req, res) => {
-  await pool.query('CALL sp_ReassignRequest(?, ?, ?)', [req.user.id, req.params.id, req.body.technicianId]);
-  res.json({ requestId: Number(req.params.id), technicianId: req.body.technicianId });
+  const technicianId = Number.isInteger(Number(req.body.technicianId)) ? Number(req.body.technicianId) : null;
+  if (!technicianId) return res.status(400).json({ error: 'Choose a technician.' });
+  await pool.query('CALL sp_ReassignRequest(?, ?, ?)', [req.user.id, req.params.id, technicianId]);
+  res.json({ requestId: Number(req.params.id), technicianId });
 });
 
 // POST /api/admin/requests/:id/cancel
@@ -58,7 +60,7 @@ router.post('/requests/:id/cancel', async (req, res) => {
 });
 
 
-// GET /api/admin/reports   response times, top technicians and fault sides in one response
+// GET /api/admin/reports   all three reports at once
 router.get('/reports', async (req, res) => {
   const [times] = await pool.query('CALL sp_ReportResponseTimes()');
   const [top] = await pool.query('CALL sp_ReportTopTechnicians(?)', [10]);
@@ -71,12 +73,9 @@ router.get('/reports', async (req, res) => {
 });
 
 
-// ---------------------------------------------------------------------
-// Catalog: categories, skills, zones. The lists come from /api/lookup/*;
-// these routes add, edit and delete.
-// ---------------------------------------------------------------------
+// Catalogue (categories, skills, zones). Reading them is in lookup.js, this is add/edit/delete
 
-// Showing better messages for "still in use" (1451), "duplicate" (1062) and "missing skill" (1452) MySQL errors.
+// nicer messages for the MySQL errors we expect: 1451 in use, 1062 duplicate, 1452 bad skill
 function catalogError(err, res, inUseMessage) {
   if (err.errno === 1451) return res.status(400).json({ error: inUseMessage });
   if (err.errno === 1062) return res.status(400).json({ error: 'That name or code already exists.' });
@@ -85,20 +84,22 @@ function catalogError(err, res, inUseMessage) {
 }
 
 function categoryProblem(b) {
-  if (!b.name?.trim()) return 'Category name is required.';
+  if (typeof b.name !== 'string' || !b.name.trim()) return 'Category name is required.';
+  if (b.description != null && typeof b.description !== 'string') return 'Description must be text.';
   if (b.typicalSide && !['Customer', 'Provider'].includes(b.typicalSide))
     return 'Typical side must be Customer or Provider.';
   if (!Array.isArray(b.skillIds)) return 'Required skills must be a list.';
+  if (b.skillIds.some((id) => !Number.isInteger(Number(id)))) return 'One of the required skills does not exist.';
   return null;
 }
 
-// Replace a category's required skills (call inside a transaction).
+// replace the skills a category needs. call this inside a transaction
 async function saveRequiredSkills(conn, categoryId, skillIds) {
   await conn.query('DELETE FROM REQUIRES WHERE CategoryID = ?', [categoryId]);
   // no skills means any technician in the zone can take it
   if (skillIds.length === 0) return;
   await conn.query('INSERT INTO REQUIRES (CategoryID, SkillID) VALUES ?', [
-    skillIds.map((skillId) => [categoryId, skillId]),
+    [...new Set(skillIds.map(Number))].map((skillId) => [categoryId, skillId]),
   ]);
 }
 
@@ -169,7 +170,8 @@ router.delete('/categories/:id', async (req, res) => {
 // POST /api/admin/skills   body: { skillName, description }
 router.post('/skills', async (req, res) => {
   const { skillName, description } = req.body;
-  if (!skillName?.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  if (typeof skillName !== 'string' || !skillName.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  if (description != null && typeof description !== 'string') return res.status(400).json({ error: 'Description must be text.' });
   try {
     const [result] = await pool.query('INSERT INTO SKILL (SkillName, Description) VALUES (?, ?)', [
       skillName.trim(),
@@ -184,7 +186,8 @@ router.post('/skills', async (req, res) => {
 // PUT /api/admin/skills/:id   body: { skillName, description }
 router.put('/skills/:id', async (req, res) => {
   const { skillName, description } = req.body;
-  if (!skillName?.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  if (typeof skillName !== 'string' || !skillName.trim()) return res.status(400).json({ error: 'Skill name is required.' });
+  if (description != null && typeof description !== 'string') return res.status(400).json({ error: 'Description must be text.' });
   try {
     const [result] = await pool.query('UPDATE SKILL SET SkillName = ?, Description = ? WHERE SkillID = ?', [
       skillName.trim(),
@@ -219,7 +222,7 @@ router.delete('/skills/:id', async (req, res) => {
 // POST /api/admin/zones   body: { zoneCode, region, province }
 router.post('/zones', async (req, res) => {
   const zoneCode = String(req.body.zoneCode || '').trim().toUpperCase();
-  const region = req.body.region?.trim();
+  const region = String(req.body.region ?? '').trim();
   const province = String(req.body.province || '').trim().toUpperCase();
   if (!/^[A-Z]\d[A-Z]$/.test(zoneCode)) {
     return res.status(400).json({ error: 'Zone code must look like T2N (letter, digit, letter).' });
@@ -236,7 +239,7 @@ router.post('/zones', async (req, res) => {
 
 // PUT /api/admin/zones/:code   body: { region, province }   (the code itself can't change)
 router.put('/zones/:code', async (req, res) => {
-  const region = req.body.region?.trim();
+  const region = String(req.body.region ?? '').trim();
   const province = String(req.body.province || '').trim().toUpperCase();
   if (!region) return res.status(400).json({ error: 'Region is required.' });
   if (!/^[A-Z]{2}$/.test(province)) return res.status(400).json({ error: 'Province must be 2 letters, e.g. AB.' });

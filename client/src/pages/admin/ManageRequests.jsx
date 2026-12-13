@@ -13,13 +13,13 @@ export default function ManageRequests() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Reassign box: which request it's open for, the eligible technicians, and the one picked
+  // reassign box state
 
   const [reassigningId, setReassigningId] = useState(null);
   const [eligible, setEligible] = useState([]);
   const [selectedTech, setSelectedTech] = useState('');
 
-    // Cancel confirmation: which request it's open for
+    // which request is being cancelled
   const [cancellingId, setCancellingId] = useState(null);
 
   function loadRequests() {
@@ -136,7 +136,7 @@ export default function ManageRequests() {
               </p>
             )}
 
-            {/* Action buttons: only for requests that aren't finished, and when no box is open */}
+            {/* buttons, only for requests that aren't finished */}
             {(r.Status === 'Open' || r.Status === 'Claimed') &&
               reassigningId !== r.RequestID &&
               cancellingId !== r.RequestID && (

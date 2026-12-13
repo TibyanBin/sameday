@@ -48,7 +48,7 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     loadRequests();
-    // Check for technician updates every 30 seconds
+    // refresh every 30s
     const timer = setInterval(loadRequests, 30000);
     return () => clearInterval(timer);
   }, []);

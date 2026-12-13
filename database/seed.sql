@@ -1,24 +1,11 @@
--- =====================================================================
--- SameDay - CPSC 471 Group 1
--- seed.sql : sample data for development and testing.
+-- SameDay sample data
+-- Load this last, on a fresh database (after schema, triggers, procedures).
 --
--- Run order:  schema.sql  ->  triggers.sql  ->  procedures.sql  ->  seed.sql
--- Run it right after schema.sql (it assumes empty tables).
+-- Based on the sample data from our progress report, with a few changes so it
+-- works with the triggers: requests go in as Open first and then get claimed,
+-- updated, paid etc. in order. The password hashes are real bcrypt hashes now.
 --
--- Source: the sample data in Progress Report 3, adapted to the current
--- schema.sql and triggers.sql:
---   * Real bcrypt hashes replace the report's placeholder hashes.
---   * VerifiedOn is now ReviewedOn, and the rejected technician (11) now
---     records the admin who reviewed them (required by the schema).
---   * Requests are inserted as 'Open' and then moved through their life
---     cycle (claim -> status updates -> payment/review, or cancel), because
---     the triggers only allow jobs on Open requests, status updates on
---     Claimed requests, and payments/reviews on Completed requests.
---   * INTERVENES now records FromTechID/ToTechID for the reassignment.
---   * The report's example UPDATE/DELETE statements are not included.
---
--- ---------------------------------------------------------------------
--- DEMO LOGINS: every account uses the password  SameDay123
+-- Logins (password for all of them is SameDay123)
 --   Admins:       priya.sharma@sameday.ca      daniel.okafor@sameday.ca
 --   Customers:    emily.chen@gmail.com         marcus.brown@outlook.com
 --                 aisha.rahman@gmail.com       liam.tremblay@yahoo.ca
@@ -27,23 +14,18 @@
 --                 ethan@nguyennetworks.ca      (verified, off shift)
 --                 hannah.kim@rogers.com        (pending approval)
 --                 omar.haddad@gmail.com        (rejected)
--- ---------------------------------------------------------------------
 --
--- Users 1-2 are admins, 3-6 are customers, 7-11 are technicians.
+-- User IDs: 1-2 admins, 3-6 customers, 7-11 technicians
 --   7  Jordan Lee      independent, verified
 --   8  Sofia Martinez  carrier,     verified
 --   9  Ethan Nguyen    independent, verified, not available
 --  10  Hannah Kim      carrier,     pending
 --  11  Omar Haddad     independent, rejected
--- Requests 1-3 completed, 4-5 claimed, 6 cancelled, 7 open.
--- =====================================================================
+-- Requests: 1-3 completed, 4-5 claimed, 6 cancelled, 7 open
 
 USE SameDay;
 
--- ---------------------------------------------------------------------
--- Zones
--- ---------------------------------------------------------------------
--- Every Calgary forward sortation area (first 3 characters of the postal code)
+-- Zones (all the Calgary postal code areas)
 INSERT INTO ZONE (ZoneCode, Region, Province) VALUES
 ('T1Y', 'NE Calgary - Rundle / Whitehorn / Monterey Park',    'AB'),
 ('T2A', 'E Calgary - Marlborough / Penbrooke Meadows',        'AB'),
@@ -81,9 +63,7 @@ INSERT INTO ZONE (ZoneCode, Region, Province) VALUES
 ('T3R', 'NW Calgary',                                         'AB'),
 ('T3S', 'SE Calgary',                                         'AB');
 
--- ---------------------------------------------------------------------
--- Users (password for all: SameDay123)
--- ---------------------------------------------------------------------
+-- Users
 SET @demo_hash = '$2b$10$vZL3Ls/GDKFoEgEfhJe.D.CIOv8FXDfJaxB6fz/6Is1/nJ5jBH4j2';
 
 INSERT INTO USER (UserID, FirstName, LastName, Email, PasswordHash, DateJoined) VALUES
@@ -114,9 +94,7 @@ INSERT INTO USER_PHONE (UserID, Phone) VALUES
 (10, '403-555-0110'),
 (11, '825-555-0111');
 
--- ---------------------------------------------------------------------
 -- Roles
--- ---------------------------------------------------------------------
 INSERT INTO CUSTOMER (UserID, PreferredContact) VALUES
 (3, 'SMS'),
 (4, 'Email'),
@@ -129,7 +107,7 @@ INSERT INTO ADMINISTRATOR (UserID, AccessLevel) VALUES
 
 INSERT INTO TECHNICIAN (UserID, VerificationStatus, IsAvailable, YearsExperience,
                         AdminID, ReviewedOn, RejectionNote, CurrentZone, LocationUpdatedAt) VALUES
-(7,  'Verified', TRUE,  8,  1,    '2026-09-28', NULL, 'T2N', '2026-11-15 10:20:00'),  -- on the way to job 5
+(7,  'Verified', TRUE,  8,  1,    '2026-09-28', NULL, 'T2N', '2026-11-15 10:20:00'),  -- heading to job 5
 (8,  'Verified', TRUE,  5,  1,    '2026-09-30', NULL, 'T2P', '2026-11-15 19:45:00'),
 (9,  'Verified', FALSE, 12, 2,    '2026-10-05', NULL, NULL,  NULL),                   -- off shift
 (10, 'Pending',  FALSE, 2,  NULL, NULL,         NULL, NULL,  NULL),
@@ -146,9 +124,7 @@ INSERT INTO CARRIER_TECH (UserID, CarrierName, EmployeeNo) VALUES
 (8,  'Telus',  'TEL-48213'),
 (10, 'Rogers', 'ROG-77105');
 
--- ---------------------------------------------------------------------
--- Customer addresses
--- ---------------------------------------------------------------------
+-- Addresses
 INSERT INTO ADDRESS (CustomerID, AddressNo, Street, Unit, City, Province, PostalCode, ZoneCode) VALUES
 (3, 1, '2215 Uxbridge Dr NW',  NULL,   'Calgary', 'AB', 'T2N 3Z6', 'T2N'),
 (3, 2, '5904 Dalcastle Dr NW', NULL,   'Calgary', 'AB', 'T3A 2B4', 'T3A'),
@@ -158,9 +134,7 @@ INSERT INTO ADDRESS (CustomerID, AddressNo, Street, Unit, City, Province, Postal
 (6, 2, '600 6 Ave SW',         '310',  'Calgary', 'AB', 'T2P 0S5', 'T2P'),   -- office
 (6, 3, '128 Edgeview Rd NW',   NULL,   'Calgary', 'AB', 'T3A 4V8', 'T3A');
 
--- ---------------------------------------------------------------------
--- Categories, skills, and which skills each category requires
--- ---------------------------------------------------------------------
+-- Categories, skills, and what each category needs
 INSERT INTO CATEGORY (CategoryID, Name, Description, TypicalSide) VALUES
 (1, 'Wi-Fi coverage issue', 'Weak or no Wi-Fi signal in parts of the home',            'Customer'),
 (2, 'Modem / router issue', 'Modem or router not powering on, rebooting or dropping',  'Customer'),
@@ -181,13 +155,11 @@ INSERT INTO REQUIRES (CategoryID, SkillID) VALUES
 (1, 1),
 (2, 2),
 (3, 3),
-(3, 6),   -- in-home wiring needs two skills
+(3, 6),   -- wiring needs 2 skills
 (4, 4),
-(5, 5);   -- 'Other' requires no skills, so every technician in the zone matches it
+(5, 5);   -- Other has no required skills so any tech in the zone gets it
 
--- ---------------------------------------------------------------------
--- Technician skills and service zones
--- ---------------------------------------------------------------------
+-- Technician skills and zones
 INSERT INTO HAS_SKILL (TechnicianID, SkillID, CertifiedOn) VALUES
 (7,  1, '2021-03-15'),
 (7,  2, '2020-06-01'),
@@ -212,10 +184,8 @@ INSERT INTO SERVES (TechnicianID, ZoneCode) VALUES
 (10, 'T3A'),
 (11, 'T2N');
 
--- ---------------------------------------------------------------------
--- Service requests: all start Open, then move through their life cycle
--- below so every trigger is respected.
--- ---------------------------------------------------------------------
+-- Requests. They all start Open and get moved along below, otherwise the
+-- triggers would reject them
 INSERT INTO SERVICE_REQUEST (RequestID, Status, CreatedAt, Description, PreferredTime,
                              Priority, CustomerID, AddressNo, CategoryID) VALUES
 (1, 'Open', '2026-10-20 12:58:00', 'Modem keeps rebooting every few minutes',            '2026-10-20 14:00:00', 'Medium', 4, 1, 2),
@@ -226,7 +196,7 @@ INSERT INTO SERVICE_REQUEST (RequestID, Status, CreatedAt, Description, Preferre
 (6, 'Open', '2026-11-15 11:20:00', 'Wi-Fi drops upstairs (duplicate request)',           '2026-11-16 18:00:00', 'Low',    3, 2, 1),
 (7, 'Open', '2026-11-15 18:05:00', 'Need ethernet run to the home office',               '2026-11-16 09:00:00', 'Medium', 6, 1, 3);
 
--- Technicians who matched each request (zone + all required skills + verified)
+-- who got notified for each request
 INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt) VALUES
 (1, 8, '2026-10-20 12:58:05'),
 (1, 9, '2026-10-20 12:58:05'),
@@ -239,10 +209,8 @@ INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt) VALUES
 (6, 7, '2026-11-15 11:20:04'),
 (7, 7, '2026-11-15 18:05:02');
 
--- ---------------------------------------------------------------------
--- Claims: inserting a JOB marks its request Claimed (trg_job_after_insert).
--- Job 4 is first claimed by Sofia (8); an admin reassigns it below.
--- ---------------------------------------------------------------------
+-- Claims (the trigger sets each request to Claimed).
+-- Sofia claims job 4 first, then an admin moves it to Ethan below.
 INSERT INTO JOB (JobID, AcceptedAt, FaultSide, Price, RequestID, TechnicianID) VALUES
 (1, '2026-10-20 13:05:00', 'Customer', 60.00,  1, 9),
 (2, '2026-11-02 09:22:00', 'Customer', 85.00,  2, 7),
@@ -250,16 +218,13 @@ INSERT INTO JOB (JobID, AcceptedAt, FaultSide, Price, RequestID, TechnicianID) V
 (4, '2026-11-14 15:40:00', NULL,       NULL,   4, 8),
 (5, '2026-11-15 10:02:00', NULL,       NULL,   5, 7);
 
--- Admin Priya (1) reassigns request 4 from Sofia (8) to Ethan (9)
+-- Priya moves request 4 from Sofia to Ethan
 UPDATE JOB SET TechnicianID = 9 WHERE JobID = 4;
 
 INSERT INTO INTERVENES (AdminID, RequestID, ActionType, ActionTime, FromTechID, ToTechID) VALUES
 (1, 4, 'Reassign', '2026-11-14 16:10:00', 8, 9);
 
--- ---------------------------------------------------------------------
--- Status updates: a 'Completed' update marks the request Completed
--- (trg_status_after_insert).
--- ---------------------------------------------------------------------
+-- Status updates (Completed ones complete the request)
 INSERT INTO STATUS_UPDATE (JobID, UpdateNo, UpdateStatus, UpdatedAt, Note) VALUES
 (1, 1, 'En route',    '2026-10-20 13:30:00', NULL),
 (1, 2, 'In progress', '2026-10-20 13:55:00', 'Checking modem and power supply'),
@@ -274,9 +239,7 @@ INSERT INTO STATUS_UPDATE (JobID, UpdateNo, UpdateStatus, UpdatedAt, Note) VALUE
 (4, 2, 'In progress', '2026-11-14 16:55:00', 'Resetting and reprovisioning office router'),
 (5, 1, 'En route',    '2026-11-15 10:20:00', NULL);
 
--- ---------------------------------------------------------------------
--- Payments and reviews (only allowed once the request is Completed)
--- ---------------------------------------------------------------------
+-- Payments and reviews
 INSERT INTO PAYMENT (PaymentID, Amount, Method, PaidAt, JobID) VALUES
 (1, 60.00,  'Cash',        '2026-10-20 14:45:00', 1),
 (2, 85.00,  'Credit card', '2026-11-02 10:55:00', 2),
@@ -287,21 +250,17 @@ INSERT INTO REVIEW (ReviewID, Rating, Comment, ReviewDate, JobID) VALUES
 (2, 5, 'Super fast and explained everything. Great work!', '2026-11-02', 2),
 (3, 4, 'Internet back the same day. Very professional.',   '2026-11-05', 3);
 
--- ---------------------------------------------------------------------
--- Admin Daniel (2) cancels request 6 (a duplicate)
--- ---------------------------------------------------------------------
+-- Daniel cancels request 6, it was a duplicate
 UPDATE SERVICE_REQUEST SET Status = 'Cancelled' WHERE RequestID = 6;
 
 INSERT INTO INTERVENES (AdminID, RequestID, ActionType, ActionTime) VALUES
 (2, 6, 'Cancel', '2026-11-15 12:00:00');
 
 
--- ---------------------------------------------------------------------
--- An open request for Emily, so the demo has an active request
--- ---------------------------------------------------------------------
+-- One open request for Emily so there is something in the job feed
 INSERT INTO SERVICE_REQUEST (CreatedAt, Description, PreferredTime, Priority, CustomerID, AddressNo, CategoryID)
 VALUES ('2026-11-16 08:30:00', 'Wi-Fi keeps dropping in the bedroom', '2026-11-16 14:00:00', 'Medium', 3, 1, 1);
 
--- Jordan matches the zone and skill, so he is notified
+-- Jordan covers that zone and has the skill
 INSERT INTO NOTIFIED (RequestID, TechnicianID, NotifiedAt)
 VALUES (LAST_INSERT_ID(), 7, '2026-11-16 08:30:05');

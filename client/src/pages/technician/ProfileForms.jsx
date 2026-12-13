@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client.js";
 
-// Edit forms used on the technician profile page.
-// Each one saves its own part of the profile, then calls onSaved().
+// The edit forms on the technician profile. Each saves its own part
 
 function useSave(onSaved) {
   const [error, setError] = useState("");
@@ -156,7 +155,7 @@ export function DetailsForm({ profile, onSaved, onCancel }) {
 
 export function SkillsForm({ profile, onSaved, onCancel }) {
   const [allSkills, setAllSkills] = useState([]);
-  // { skillId: certifiedOn } for every skill that is ticked
+  // ticked skills -> their certified date
   const [selected, setSelected] = useState(() =>
     Object.fromEntries(
       profile.skills.map((s) => [

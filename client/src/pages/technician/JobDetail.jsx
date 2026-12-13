@@ -9,7 +9,7 @@ const STATUS_ORDER = ['En route', 'In progress', 'Completed'];
 function StatusForm({ job, onPosted }) {
   const latest = job.updates.length ? job.updates[job.updates.length - 1].UpdateStatus : null;
   const latestIndex = STATUS_ORDER.indexOf(latest);
-  // Only allow moving forward. In progress can be repeated to add more notes.
+  // can only go forward. In progress can be posted again to add a note
   const options = STATUS_ORDER.filter((s, i) => i > latestIndex || (i === latestIndex && s === 'In progress'));
 
   const [status, setStatus] = useState(options[0]);

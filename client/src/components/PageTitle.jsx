@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-// Sets the browser tab title while the page is open
+// sets the tab title
 export default function PageTitle({ title, children }) {
   useEffect(() => {
     document.title = `${title} | SameDay`;

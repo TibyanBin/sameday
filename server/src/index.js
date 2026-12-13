@@ -16,7 +16,13 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Health check: proves the server is up and can reach the SameDay database.
+// routes read req.body, so make sure it's always an object even if nothing was sent
+app.use((req, res, next) => {
+  if (!req.body || typeof req.body !== 'object') req.body = {};
+  next();
+});
+
+// quick check that the server is running and can talk to MySQL
 app.get('/api/health', async (req, res) => {
   try {
     const [rows] = await pool.query(
@@ -36,16 +42,38 @@ app.use('/api/customer', customerRoutes);
 app.use('/api/technician', technicianRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Unknown /api URL
+// 404 for anything else under /api
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `No API route for ${req.method} ${req.originalUrl}` });
 });
 
-// Any error thrown in a route ends up here. A trigger's SIGNAL message
-// (SQLSTATE 45000) is a business-rule error, so show it to the user.
+// MySQL errors that just mean the input was bad, not that the server broke
+const BAD_INPUT = {
+  1048: 'A required value is missing.',
+  1062: 'That already exists.',
+  1264: 'One of the numbers is too big.',
+  1265: 'One of the values is not valid.',
+  1292: 'One of the values is not valid.',
+  1366: 'One of the values is not valid.',
+  1406: 'One of the values is too long.',
+  1452: 'Something you picked does not exist anymore. Reload the page.',
+  3819: 'One of the values is not allowed.',
+};
+
+// errors from the routes end up here. 45000 is our own SIGNAL from a
+// trigger/procedure so the message is safe to show on the page
 app.use((err, req, res, next) => {
   if (err.sqlState === '45000') {
     return res.status(400).json({ error: err.sqlMessage });
+  }
+  if (BAD_INPUT[err.errno]) {
+    return res.status(400).json({ error: BAD_INPUT[err.errno] });
+  }
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'The request was not valid JSON.' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'The request is too large.' });
   }
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });

@@ -5,10 +5,7 @@ import { signToken, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// ---------------------------------------------------------------------
-// Helper: load a user's profile and work out their role.
-// Returns null if the user doesn't exist.
-// ---------------------------------------------------------------------
+// get a user and figure out their role. null if they don't exist
 async function loadUser(userId) {
   const [rows] = await pool.query(
     `SELECT u.UserID, u.FirstName, u.LastName, u.Email,
@@ -34,24 +31,22 @@ async function loadUser(userId) {
     lastName: r.LastName,
     email: r.Email,
     role,
-    // Only technicians have a verification status (Pending / Verified / Rejected)
+    // only technicians have a verification status
     ...(role === 'technician' && { verificationStatus: r.VerificationStatus }),
   };
 }
 
-// ---------------------------------------------------------------------
 // POST /api/auth/login   { email, password }
-// ---------------------------------------------------------------------
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const email = String(req.body.email ?? '').trim();
+  const password = String(req.body.password ?? '');
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
 
-  const [rows] = await pool.query('SELECT UserID, PasswordHash FROM USER WHERE Email = ?', [email.trim()]);
+  const [rows] = await pool.query('SELECT UserID, PasswordHash FROM USER WHERE Email = ?', [email]);
 
-  // Same message for "no such email" and "wrong password", so the login
-  // form doesn't reveal which emails have accounts.
+  // same message either way so people can't check which emails exist
   const ok = rows.length > 0 && (await bcrypt.compare(password, rows[0].PasswordHash));
   if (!ok) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
@@ -65,62 +60,77 @@ router.post('/login', async (req, res) => {
   res.json({ token: signToken(user), user });
 });
 
-// ---------------------------------------------------------------------
 // POST /api/auth/register
-// Customers and technicians can sign up. Administrators cannot.
-//
-// Shared fields:  role ('customer' | 'technician'), firstName, lastName,
-//                 email, password, phones (array of strings)
-// Customer:       preferredContact ('Email' | 'Phone' | 'SMS')
-// Technician:     techType ('independent' | 'carrier'), yearsExperience,
-//                 zones (array of ZoneCode, at least one),
-//                 skills (array of SkillID),
-//                 businessName + hourlyRate   (independent)
-//                 carrierName  + employeeNo   (carrier)
-// New technicians start as Pending until an administrator reviews them.
-// ---------------------------------------------------------------------
+// Sign up as a customer or technician (admins are added in the database).
+// Everyone: role, firstName, lastName, email, password, phones
+// Customers also send preferredContact
+// Technicians send techType, yearsExperience, zones, skills, and either
+// businessName + hourlyRate or carrierName + employeeNo.
+// Technicians start out Pending.
 router.post('/register', async (req, res) => {
   const b = req.body;
-  const phones = (b.phones || []).map((p) => String(p).trim()).filter(Boolean);
+  // turn everything into strings first so a number or object can't break .trim()
+  const text = (value) => String(value ?? '').trim();
+  const firstName = text(b.firstName);
+  const lastName = text(b.lastName);
+  const email = text(b.email);
+  const password = typeof b.password === 'string' ? b.password : '';
+  const phones = (Array.isArray(b.phones) ? b.phones : []).map(text).filter(Boolean);
+  const businessName = text(b.businessName);
+  const carrierName = text(b.carrierName);
+  const employeeNo = text(b.employeeNo);
+  const yearsExperience = Number(b.yearsExperience) || 0;
+  const hourlyRate = Number(b.hourlyRate);
+  const zones = (Array.isArray(b.zones) ? b.zones : []).map(text).filter(Boolean);
+  const skills = (Array.isArray(b.skills) ? b.skills : []).map(Number).filter(Number.isInteger);
 
-  // ---- validation ----
+  // check the input first
   if (!['customer', 'technician'].includes(b.role)) {
     return res.status(400).json({ error: 'You can register as a customer or a technician.' });
   }
-  if (!b.firstName?.trim() || !b.lastName?.trim() || !b.email?.trim()) {
+  if (!firstName || !lastName || !email) {
     return res.status(400).json({ error: 'First name, last name and email are required.' });
   }
-  if (!b.password || b.password.length < 8) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+  if (password.length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
   if (phones.length === 0) {
     return res.status(400).json({ error: 'At least one phone number is required.' });
   }
+  if (b.role === 'customer' && b.preferredContact && !['Email', 'Phone', 'SMS'].includes(b.preferredContact)) {
+    return res.status(400).json({ error: 'Choose Email, Phone or SMS.' });
+  }
   if (b.role === 'technician') {
     if (!['independent', 'carrier'].includes(b.techType)) {
       return res.status(400).json({ error: 'Choose independent or carrier technician.' });
     }
-    if (!Array.isArray(b.zones) || b.zones.length === 0) {
+    if (zones.length === 0) {
       return res.status(400).json({ error: 'Choose at least one zone you serve.' });
     }
-    if (b.techType === 'independent' && (!b.businessName?.trim() || !(Number(b.hourlyRate) > 0))) {
+    if (yearsExperience < 0 || yearsExperience > 80) {
+      return res.status(400).json({ error: 'Enter your years of experience (0 or more).' });
+    }
+    if (b.techType === 'independent' && (!businessName || !(hourlyRate > 0 && hourlyRate < 10000))) {
       return res.status(400).json({ error: 'Business name and an hourly rate above 0 are required.' });
     }
-    if (b.techType === 'carrier' && (!b.carrierName?.trim() || !b.employeeNo?.trim())) {
+    if (b.techType === 'carrier' && (!carrierName || !employeeNo)) {
       return res.status(400).json({ error: 'Carrier name and employee number are required.' });
     }
   }
 
-  const passwordHash = await bcrypt.hash(b.password, 10);
+  const passwordHash = await bcrypt.hash(password, 10);
 
-  // ---- insert everything in one transaction: all rows or none ----
+  // one transaction, so if any insert fails nothing is saved
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
     const [result] = await conn.query(
       'INSERT INTO USER (FirstName, LastName, Email, PasswordHash) VALUES (?, ?, ?, ?)',
-      [b.firstName.trim(), b.lastName.trim(), b.email.trim(), passwordHash]
+      [firstName, lastName, email, passwordHash]
     );
     const userId = result.insertId;
 
@@ -136,27 +146,27 @@ router.post('/register', async (req, res) => {
     } else {
       await conn.query('INSERT INTO TECHNICIAN (UserID, YearsExperience) VALUES (?, ?)', [
         userId,
-        Number(b.yearsExperience) || 0,
+        yearsExperience,
       ]);
 
       if (b.techType === 'independent') {
         await conn.query('INSERT INTO INDEPENDENT (UserID, BusinessName, HourlyRate) VALUES (?, ?, ?)', [
           userId,
-          b.businessName.trim(),
-          Number(b.hourlyRate),
+          businessName,
+          hourlyRate,
         ]);
       } else {
         await conn.query('INSERT INTO CARRIER_TECH (UserID, CarrierName, EmployeeNo) VALUES (?, ?, ?)', [
           userId,
-          b.carrierName.trim(),
-          b.employeeNo.trim(),
+          carrierName,
+          employeeNo,
         ]);
       }
 
-      for (const zone of [...new Set(b.zones)]) {
+      for (const zone of [...new Set(zones)]) {
         await conn.query('INSERT INTO SERVES (TechnicianID, ZoneCode) VALUES (?, ?)', [userId, zone]);
       }
-      for (const skillId of [...new Set(b.skills || [])]) {
+      for (const skillId of [...new Set(skills)]) {
         await conn.query('INSERT INTO HAS_SKILL (TechnicianID, SkillID) VALUES (?, ?)', [userId, skillId]);
       }
     }
@@ -176,17 +186,14 @@ router.post('/register', async (req, res) => {
     if (err.code === 'ER_NO_REFERENCED_ROW_2') {
       return res.status(400).json({ error: 'One of the selected zones or skills does not exist.' });
     }
-    throw err; // anything else becomes a 500 (handled in index.js)
+    throw err; // index.js turns this into a 500
   } finally {
     conn.release();
   }
 });
 
-// ---------------------------------------------------------------------
-// GET /api/auth/me   (requires login)
-// Returns the logged-in user's profile. The client calls this on page
-// load to restore a saved login.
-// ---------------------------------------------------------------------
+// GET /api/auth/me
+// the client calls this when the page loads to stay logged in
 router.get('/me', requireAuth, async (req, res) => {
   const user = await loadUser(req.user.id);
   if (!user) {

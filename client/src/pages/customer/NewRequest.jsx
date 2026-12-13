@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api/client.js';
 
-// Value for a datetime-local input, in the user's own time zone.
+// format a date for the datetime-local input
 function localDateTime(date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
@@ -58,7 +58,7 @@ export default function NewRequest() {
   }
 
   const category = categories.find((c) => String(c.CategoryID) === categoryId);
-  // a category with no required skills (like Other) goes to any technician, who needs to know what's wrong
+  // Other has no skills so the tech needs a description to know what's wrong
   const needsDescription = category?.RequiredSkills.length === 0;
 
   return (
