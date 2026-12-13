@@ -153,6 +153,16 @@ Both servers reload when you save a file. After editing `.env`, stop the backend
 
 ---
 
+## Using SameDay
+
+Everyone logs in on the same page and only sees the pages for their role. The User Guide in our final report has screenshots of every page.
+
+- **Customers** add an address on their **Profile**, then use **Report a problem** to pick the category, address, priority and time. **My requests** shows each request's progress. Once the job is done, they record the payment and leave a review.
+- **Technicians** sign up, then wait for an administrator to approve them. After that, they go on shift from their **Profile**, claim a request from the **Job feed**, and post updates from **My jobs** (En route, In progress, Completed). They record the fault side before completing a job.
+- **Administrators** approve or reject technicians on **Technicians**, reassign or cancel requests on **Requests**, manage categories, skills and zones on **Catalog**, and view **Reports**.
+
+---
+
 ## Project structure
 
 ```
