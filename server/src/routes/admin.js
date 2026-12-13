@@ -71,10 +71,8 @@ router.get('/reports', async (req, res) => {
 });
 
 
-// ---------------------------------------------------------------------
 // Catalog: categories, skills, zones. The lists come from /api/lookup/*;
 // these routes add, edit and delete.
-// ---------------------------------------------------------------------
 
 // Showing better messages for "still in use" (1451), "duplicate" (1062) and "missing skill" (1452) MySQL errors.
 function catalogError(err, res, inUseMessage) {

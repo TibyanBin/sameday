@@ -85,9 +85,7 @@ router.delete('/addresses/:no', async (req, res) => {
   res.json({ deleted: true });
 });
 
-// ---------------------------------------------------------------------
 // Service requests
-// ---------------------------------------------------------------------
 
 // GET /api/customer/requests   my requests with status
 router.get('/requests', async (req, res) => {

@@ -5,10 +5,8 @@ import { signToken, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// ---------------------------------------------------------------------
 // Helper: load a user's profile and work out their role.
 // Returns null if the user doesn't exist.
-// ---------------------------------------------------------------------
 async function loadUser(userId) {
   const [rows] = await pool.query(
     `SELECT u.UserID, u.FirstName, u.LastName, u.Email,
@@ -39,9 +37,7 @@ async function loadUser(userId) {
   };
 }
 
-// ---------------------------------------------------------------------
 // POST /api/auth/login   { email, password }
-// ---------------------------------------------------------------------
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
@@ -65,7 +61,6 @@ router.post('/login', async (req, res) => {
   res.json({ token: signToken(user), user });
 });
 
-// ---------------------------------------------------------------------
 // POST /api/auth/register
 // Customers and technicians can sign up. Administrators cannot.
 //
@@ -78,12 +73,11 @@ router.post('/login', async (req, res) => {
 //                 businessName + hourlyRate   (independent)
 //                 carrierName  + employeeNo   (carrier)
 // New technicians start as Pending until an administrator reviews them.
-// ---------------------------------------------------------------------
 router.post('/register', async (req, res) => {
   const b = req.body;
   const phones = (b.phones || []).map((p) => String(p).trim()).filter(Boolean);
 
-  // ---- validation ----
+  // check the input first
   if (!['customer', 'technician'].includes(b.role)) {
     return res.status(400).json({ error: 'You can register as a customer or a technician.' });
   }
@@ -113,7 +107,7 @@ router.post('/register', async (req, res) => {
 
   const passwordHash = await bcrypt.hash(b.password, 10);
 
-  // ---- insert everything in one transaction: all rows or none ----
+  // one transaction, so if any insert fails nothing is saved
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -182,11 +176,9 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// ---------------------------------------------------------------------
 // GET /api/auth/me   (requires login)
 // Returns the logged-in user's profile. The client calls this on page
 // load to restore a saved login.
-// ---------------------------------------------------------------------
 router.get('/me', requireAuth, async (req, res) => {
   const user = await loadUser(req.user.id);
   if (!user) {

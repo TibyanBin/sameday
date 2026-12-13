@@ -55,9 +55,7 @@ function RowActions({ confirming, busy, onEdit, onDelete, onConfirm, onCancel })
     </div>
   );
 } 
-// ---------------------------------------------------------------------
 // Categories
-// ---------------------------------------------------------------------
 
 const EMPTY_CATEGORY = { name: '', description: '', typicalSide: 'Customer', skillIds: [] };
 
@@ -250,9 +248,7 @@ function CategorySection() {
 }
 
 
-// ---------------------------------------------------------------------
 // Skills
-// ---------------------------------------------------------------------
 
 const EMPTY_SKILL = { skillName: '', description: '' };
 
@@ -396,9 +392,7 @@ function SkillSection() {
   );
 }
 
-// ---------------------------------------------------------------------
 // Zones
-// ---------------------------------------------------------------------
 
 const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
 const EMPTY_ZONE = {zoneCode: '', region: '', province: 'AB'};

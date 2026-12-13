@@ -1,11 +1,11 @@
--- SameDay - triggers.sql 
+-- SameDay triggers
+-- Rules that need to look at other tables (a CHECK can't do that)
 USE SameDay;
 
--- Use $$ to end statements so the ; inside each trigger body doesn't end it early
+-- $$ so the semicolons inside the triggers don't end them early
 DELIMITER $$
 
--- Disjoint user roles
--- A user can have only one role: Customer, Technician or Administrator
+-- Roles are disjoint: a user is a customer, a technician or an admin, only one
 DROP TRIGGER IF EXISTS trg_customer_disjoint $$
 CREATE TRIGGER trg_customer_disjoint
 BEFORE INSERT ON CUSTOMER
@@ -41,7 +41,7 @@ BEGIN
 END $$
 
 
--- Disjoint technician types: a technician is Independent OR Carrier, never both
+-- Same idea for technicians: independent or carrier, can't be both
 DROP TRIGGER IF EXISTS trg_independent_disjoint $$
 CREATE TRIGGER trg_independent_disjoint
 BEFORE INSERT ON INDEPENDENT
@@ -63,8 +63,7 @@ BEGIN
     END IF;
 END $$
 
--- Claiming a job
--- Only an Open request can be claimed, and only by a Verified technician
+-- Claiming: the request has to be Open and the tech has to be Verified
 DROP TRIGGER IF EXISTS trg_job_before_insert $$
 CREATE TRIGGER trg_job_before_insert
 BEFORE INSERT ON JOB
@@ -78,7 +77,7 @@ BEGIN
     END IF;
 END $$
 
--- After a job row is saved, the request becomes Claimed automatically
+-- once the job is saved, set the request to Claimed
 DROP TRIGGER IF EXISTS trg_job_after_insert $$
 CREATE TRIGGER trg_job_after_insert
 AFTER INSERT ON JOB
@@ -87,8 +86,7 @@ BEGIN
     UPDATE SERVICE_REQUEST SET Status = 'Claimed' WHERE RequestID = NEW.RequestID;
 END $$
 
--- Reassigning a job
--- An admin can only reassign a job to a Verified technician
+-- Reassigning: the new technician has to be Verified too
 DROP TRIGGER IF EXISTS trg_job_before_update $$
 CREATE TRIGGER trg_job_before_update
 BEFORE UPDATE ON JOB
@@ -101,8 +99,7 @@ BEGIN
 END $$
 
 
--- Status updates
--- Updates can only be posted while the request is Claimed (active)
+-- Status updates only while the request is Claimed
 DROP TRIGGER IF EXISTS trg_status_before_insert $$
 CREATE TRIGGER trg_status_before_insert
 BEFORE INSERT ON STATUS_UPDATE
@@ -115,7 +112,7 @@ BEGIN
     END IF;
 END $$
 
--- Posting a 'Completed' update marks the request Completed automatically
+-- a Completed update completes the request
 DROP TRIGGER IF EXISTS trg_status_after_insert $$
 CREATE TRIGGER trg_status_after_insert
 AFTER INSERT ON STATUS_UPDATE
@@ -127,8 +124,7 @@ BEGIN
     END IF;
 END $$
 
--- Payments and reviews only for completed jobs
--- Payment and review rows are rejected unless the request is Completed
+-- Can't pay for or review a job until it's completed
 DROP TRIGGER IF EXISTS trg_payment_before_insert $$
 CREATE TRIGGER trg_payment_before_insert
 BEFORE INSERT ON PAYMENT
@@ -153,8 +149,7 @@ BEGIN
     END IF;
 END $$
 
--- Completed or Cancelled requests are final
--- Blocks reopening or changing a request once it is Completed or Cancelled
+-- Completed and Cancelled are final, the status can't change after that
 DROP TRIGGER IF EXISTS trg_request_before_update $$
 CREATE TRIGGER trg_request_before_update
 BEFORE UPDATE ON SERVICE_REQUEST
@@ -165,5 +160,4 @@ BEGIN
     END IF;
 END $$
 
--- Switch back to the normal ; delimiter
 DELIMITER ;
